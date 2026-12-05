@@ -19,7 +19,7 @@ shadow = [
 
 [project]
 name = "darkelf-shadow"
-version = "7.1.3"
+version = "7.1.4"
 description = "Darkelf Shadow — Cross-platform privacy browser with hardened off-the-record browsing and MiniAI Sentinel"
 authors = [
     { name = "Dr. Kevin Moore" }
@@ -28,7 +28,7 @@ readme = "README.md"
 license = { file = "LICENSE.md" }
 requires-python = ">=3.11"
 dependencies = [
-    "PySide6>=6.11,<7",
+    "PySide6>=6.12.1",
 ]
 keywords = [
     "browser",
