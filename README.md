@@ -1,10 +1,10 @@
 # 🕶️ Darkelf Shadow CE
 
-**Latest Release: 7.1.3** | macOS Apple Silicon (ARM64)
+**Latest Release: 7.1.4** | macOS Apple Silicon (ARM64)
 
 Darkelf Shadow CE is a privacy-focused macOS browser built with Python, PySide6 and a customized QtWebEngine/Chromium engine maintained by Darkelf Labs.
 
-## ✨ What's New in 7.1.3
+## ✨ What's New in 7.1.4
 
 - Introduced Darkelf Script Shield with three security modes and per-site permissions.
 - Retained independent global JavaScript controls.
@@ -30,9 +30,9 @@ Script Shield operates separately from the global JavaScript toggle. Network-lev
 
 | Component | Version / Technology |
 |---|---|
-| Application | 7.1.3 |
+| Application | 7.1.4 |
 | Python | 3.14 |
-| PySide6 / Qt application libraries | 6.12.0 |
+| PySide6 / Qt application libraries | 6.12.1 |
 | Custom engine build SDK | Qt 6.12.1 |
 | Customized QtWebEngine | 6.140.0 |
 | Chromium | 140.0.7339.225 |
