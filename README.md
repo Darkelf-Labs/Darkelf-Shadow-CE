@@ -58,7 +58,7 @@ No browser guarantees complete anonymity or protection against every vulnerabili
 
 ## 📦 Installation
 
-1. Download `Darkelf-Shadow-7.1.3.dmg` from [GitHub Releases](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases).
+1. Download `Darkelf-Shadow-7.1.4.dmg` from [GitHub Releases](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases).
 2. Open the disk image and drag Darkelf Shadow into Applications.
 3. Launch the application.
 
