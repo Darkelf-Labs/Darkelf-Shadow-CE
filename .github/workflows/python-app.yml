@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  # PySide6 6.11 supports Python <3.15
+  # Python version used for application and native wheel validation.
   PYTHON_VERSION: "3.14"
 
 jobs:
@@ -48,10 +48,61 @@ jobs:
         run: |
           python -m build
 
+  native-build:
+    name: Native Rust wheel (macOS ARM64)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: arm64
+
+      - name: Set up Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup component add rustfmt
+          rustup target add aarch64-apple-darwin
+          rustc --version
+          cargo --version
+
+      - name: Install native build tools
+        run: python -m pip install "maturin>=1.9,<2.0"
+
+      - name: Validate Rust source
+        working-directory: darkelf_native
+        run: |
+          cargo fmt --all -- --check
+          cargo check --locked
+          cargo test --locked
+
+      - name: Build native wheel
+        working-directory: darkelf_native
+        run: |
+          python -m maturin build --release --locked --interpreter python --target aarch64-apple-darwin --out wheelhouse
+
+      - name: Test installed native wheel
+        run: |
+          python -m pip install --no-deps darkelf_native/wheelhouse/*.whl
+          cd "$RUNNER_TEMP"
+          python -c 'import platform, darkelf_native; assert platform.machine() == "arm64"; assert hasattr(darkelf_native, "NativeFilterEngine"); assert hasattr(darkelf_native, "TokenMatcher"); print(darkelf_native.__file__)'
+
+      - name: Upload native wheel for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: darkelf-native-macos-arm64-cp314
+          path: darkelf_native/wheelhouse/*.whl
+          if-no-files-found: error
+
   publish:
     name: Publish to PyPI
 
-    needs: lint-build
+    needs: [lint-build, native-build]
 
     if: startsWith(github.ref, 'refs/tags/v')
 
