@@ -1,68 +1,4 @@
-# Install dependencies, lint, build, and publish to PyPI.
-
-name: Python application
-
-on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
-
-  pull_request:
-    branches:
-      - main
-
-permissions:
-  contents: read
-
-env:
-  # Python version used for application and native wheel validation.
-  PYTHON_VERSION: "3.14"
-
-jobs:
-  lint-build:
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install ruff build
-          pip install .
-
-      - name: Lint with Ruff
-        run: |
-          ruff check .
-
-      - name: Build package
-        run: |
-          python -m build
-
-  native-build:
-    name: Native Rust wheel (macOS ARM64)
-    runs-on: macos-15
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          architecture: arm64
-
-      - name: Set up Rust
+- name: Set up Rust
         run: |
           rustup update stable
           rustup default stable
@@ -98,6 +34,25 @@ jobs:
           name: darkelf-native-macos-arm64-cp314
           path: darkelf_native/wheelhouse/*.whl
           if-no-files-found: error
+
+  publish-native:
+    name: Publish native wheel to PyPI
+    needs: [lint-build, native-build]
+    if: github.ref == 'refs/tags/native-v0.1.0'
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    environment:
+      name: pypi-native
+    steps:
+      - name: Download validated native wheel
+        uses: actions/download-artifact@v4
+        with:
+          name: darkelf-native-macos-arm64-cp314
+          path: dist
+
+      - name: Publish native wheel to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
 
   publish:
     name: Publish to PyPI
