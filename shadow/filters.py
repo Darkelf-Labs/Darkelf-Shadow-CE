@@ -689,7 +689,8 @@ def _matching_tokens(token_map, url, matcher=None):
         try:
             return [token for token in matcher.match_tokens(url) if token in token_map]
         except Exception:
-            pass
+            # Preserve filtering if native candidate selection fails.
+            return [token for token in token_map if token in url]
     return [token for token in token_map if token in url]
 
 
