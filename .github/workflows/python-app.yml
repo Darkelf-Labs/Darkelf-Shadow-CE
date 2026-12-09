@@ -7,7 +7,7 @@ on:
       - main
     tags:
       - "v*"
-      - "native-v0.1.0"
+      - "native-v0.1.1"
   pull_request:
     branches:
       - main
@@ -91,7 +91,7 @@ jobs:
   publish-native:
     name: Publish native wheel to PyPI
     needs: [lint-build, native-build]
-    if: github.ref == 'refs/tags/native-v0.1.0'
+    if: github.ref == 'refs/tags/native-v0.1.1'
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
