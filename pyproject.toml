@@ -20,7 +20,7 @@ shadow = [
 
 [project]
 name = "darkelf-shadow"
-version = "7.1.7"
+version = "7.1.8"
 description = "Darkelf Shadow — Cross-platform privacy browser with hardened off-the-record browsing and MiniAI Sentinel"
 authors = [
     { name = "Dr. Kevin Moore" }
