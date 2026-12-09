@@ -3,10 +3,45 @@ requires = ["maturin>=1.9,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "darkelf_native"
+name = "darkelf-native"
 version = "0.1.0"
-description = "Native network filtering and token matching for Darkelf Shadow CE"
+description = "Rust-accelerated network filtering and token matching engine for Darkelf Shadow CE"
 requires-python = ">=3.11"
+license = "LGPL-3.0-only"
+
+authors = [
+    { name = "Dr. Kevin Moore" }
+]
+
+keywords = [
+    "darkelf",
+    "rust",
+    "privacy",
+    "security",
+    "browser",
+    "adblock",
+    "network-filtering",
+    "content-filtering",
+    "aho-corasick",
+    "pyo3",
+]
+
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Operating System :: MacOS",
+    "Topic :: Security",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+]
+
+[project.urls]
+Homepage = "https://darkelfbrowser.com/"
+Repository = "https://github.com/Darkelf-Labs/Darkelf-Shadow-CE"
+Issues = "https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues"
+Releases = "https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases"
 
 [tool.maturin]
 bindings = "pyo3"
