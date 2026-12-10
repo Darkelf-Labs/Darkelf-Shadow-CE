@@ -22,8 +22,8 @@ dist/
 *.pyd
 
 # Rust / Cargo generated output
-/darkelf_native/target/
-/darkelf_native/wheelhouse/
+/darkelf-native/target/
+/darkelf-native/wheelhouse/
 
 # macOS metadata and release artifacts
 .DS_Store
@@ -37,9 +37,11 @@ dist/
 *.mobileprovision
 *.p12
 
-# Local diagnostics
+# Local diagnostics and backups
 *.log
+*.bak
 /results.sarif
+/bandit-report.json
 
 # Editor metadata
 .idea/
