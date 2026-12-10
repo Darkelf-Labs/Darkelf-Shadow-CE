@@ -27,16 +27,26 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+      - name: Verify repository checkout
+        working-directory: ${{ github.workspace }}
+        run: |
+          pwd
+          git rev-parse HEAD
+          ls -la
+          test -f pyproject.toml
       - name: Install build tools
+        working-directory: ${{ github.workspace }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install ruff build
           python -m pip install --no-deps .
       - name: Lint with Ruff
+        working-directory: ${{ github.workspace }}
         run: |
           ruff check .
           ruff check --select S main.py shadow darkelf-native
       - name: Build package
+        working-directory: ${{ github.workspace }}
         run: python -m build
 
   native-build:
@@ -121,7 +131,9 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - name: Build source and wheel
+        working-directory: ${{ github.workspace }}
         run: |
+          test -f pyproject.toml
           python -m pip install --upgrade pip
           python -m pip install build
           python -m build
