@@ -3,14 +3,12 @@ name: Python application
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     tags:
       - "v*"
-      - "native-v0.1.1"
+      - "native-v1.0.0"
   pull_request:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
@@ -29,13 +27,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - name: Install dependencies
+      - name: Install build tools
         run: |
           python -m pip install --upgrade pip
-          pip install ruff build
-          pip install .
+          python -m pip install ruff build
+          python -m pip install --no-deps .
       - name: Lint with Ruff
-        run: ruff check .
+        run: |
+          ruff check .
+          ruff check --select S main.py shadow darkelf-native
       - name: Build package
         run: python -m build
 
@@ -50,7 +50,6 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: arm64
-
       - name: Set up Rust
         run: |
           rustup update stable
@@ -59,39 +58,37 @@ jobs:
           rustup target add aarch64-apple-darwin
           rustc --version
           cargo --version
-
       - name: Install native build tools
         run: python -m pip install "maturin>=1.9,<2.0"
-
       - name: Validate Rust source
-        working-directory: darkelf_native
+        working-directory: darkelf-native
         run: |
           cargo fmt --all -- --check
           cargo check --locked
           cargo test --locked
-
       - name: Build native wheel
-        working-directory: darkelf_native
+        working-directory: darkelf-native
         run: |
           python -m maturin build --release --locked --interpreter python --target aarch64-apple-darwin --out wheelhouse
-
       - name: Test installed native wheel
         run: |
-          python -m pip install --no-deps darkelf_native/wheelhouse/*.whl
+          python -m pip install --no-deps darkelf-native/wheelhouse/*.whl
+          cp darkelf-native/smoke_test.py "$RUNNER_TEMP/darkelf_smoke_test.py"
           cd "$RUNNER_TEMP"
-          python -c 'import platform, darkelf_native; assert platform.machine() == "arm64"; assert hasattr(darkelf_native, "NativeFilterEngine"); assert hasattr(darkelf_native, "TokenMatcher"); print(darkelf_native.__file__)'
-
+          python -c 'import platform, darkelf_native; from importlib.metadata import version; assert platform.machine() == "arm64"; assert version("darkelf-native") == "1.0.0"; print(darkelf_native.__file__)'
+          python darkelf_smoke_test.py
+          python -O darkelf_smoke_test.py
       - name: Upload native wheel for review
         uses: actions/upload-artifact@v4
         with:
           name: darkelf-native-macos-arm64-cp314
-          path: darkelf_native/wheelhouse/*.whl
+          path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
 
   publish-native:
     name: Publish native wheel to PyPI
     needs: [lint-build, native-build]
-    if: github.ref == 'refs/tags/native-v0.1.1'
+    if: github.ref == 'refs/tags/native-v1.0.0'
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
@@ -103,40 +100,30 @@ jobs:
         with:
           name: darkelf-native-macos-arm64-cp314
           path: dist
-
       - name: Publish native wheel to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
   publish:
     name: Publish to PyPI
-
     needs: [lint-build, native-build]
-
     if: startsWith(github.ref, 'refs/tags/v')
-
     runs-on: ubuntu-24.04
-
     permissions:
       id-token: write
-
     environment:
       name: pypi
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-
       - name: Build source and wheel
         run: |
           python -m pip install --upgrade pip
-          pip install build
+          python -m pip install build
           python -m build
-
       - name: Publish package to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
