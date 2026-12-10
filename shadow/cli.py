@@ -6,6 +6,7 @@ from xml.parsers.expat import ExpatError
 
 from shadow.utils import apply_chromium_flags
 
+
 def _is_native_darkelf_app():
     """Select native authentication storage only for the Darkelf app bundle.
 
@@ -48,6 +49,7 @@ def _is_native_darkelf_app():
             continue
 
     return False
+
 
 def main():
     apply_chromium_flags()
