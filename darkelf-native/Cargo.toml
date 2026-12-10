@@ -1,0 +1,23 @@
+[package]
+name = "darkelf_native"
+version = "1.0.0"
+edition = "2024"
+description = "Native network filtering and token matching for Darkelf Shadow CE"
+
+[lib]
+name = "darkelf_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.29", features = ["extension-module"] }
+aho-corasick = "1.1"
+fancy-regex = "0.16"
+regex = "1"
+idna = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
