@@ -1,28 +1,4 @@
-"""Trusted local cosmetic script; no remote JavaScript execution."""
 
-import json
-
-SUPPORTED_DOMAINS = (
-    "foxnews.com",
-    "nypost.com",
-    "mediaite.com",
-    "factinate.com",
-    "wral.com",
-    "teamblind.com",
-    "worldpopulationreview.com",
-    "screenrant.com",
-    "gamerant.com",
-    "collider.com",
-    "cbr.com",
-    "cnbc.com",
-    "cbssports.com",
-    "rottentomatoes.com",
-    "britannica.com",
-    "usatoday.com",
-    "invenglobal.com",
-)
-
-COSMETIC_TEMPLATE = r"""
 (() => {
     const debug = __DEBUG__;
     const world = __WORLD__;
@@ -118,30 +94,3 @@ COSMETIC_TEMPLATE = r"""
     // Low-frequency fallback for late shadow-root attachment without DOM mutation.
     setInterval(() => { if (!document.hidden) schedule(); }, 2500);
 })();
-"""
-
-# Only local, reviewed scriptlets are supported. No remote code evaluation.
-CAPTURE = r"""
-    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'attachShadow');
-    if (descriptor && typeof descriptor.value === 'function') {
-        const original = descriptor.value;
-        try { Object.defineProperty(Element.prototype, 'attachShadow', { ...descriptor,
-            value: function attachShadow(init) {
-                const root = Reflect.apply(original, this, arguments);
-                captured.set(this, root);
-                return root;
-            }
-        }); } catch (_) {}
-    }
-"""
-
-
-def build_script(world, diagnostics=False):
-    if world not in ("main", "application"):
-        raise ValueError("Unsupported scriptlet world")
-    return (
-        COSMETIC_TEMPLATE.replace("__DEBUG__", "true" if diagnostics else "false")
-        .replace("__DOMAINS__", json.dumps(SUPPORTED_DOMAINS))
-        .replace("__CAPTURE__", CAPTURE if world == "main" else "")
-        .replace("__WORLD__", repr(world))
-    )

@@ -1,3 +1,19 @@
-# Darkelf Native 1.0.0
+# Darkelf Native 1.2.0 Stable
 
-Promotes RC5 to stable without changes to filtering logic. Mandatory unified Rust request evaluation, native network and cosmetic matching, subscription downloading, cache operations and compatibility policies. Python remains the Qt integration layer. Original filters.py and Python filtering fallback are no longer required. Stable wheel and packaged macOS application require local validation before distribution.
+Promoted from RC7. No changes to Rust algorithms, JavaScript templates, Python adapters or dependency versions.
+
+## Changes since 1.1.0
+
+- RC1: native scriptlet generation and embedded JavaScript templates.
+- RC2: native injection registration planning and flag parsing.
+- RC3: native Canvas mode and compatibility policy.
+- RC4: seven embedded fingerprint templates with byte-for-byte parity tests.
+- RC5: embedded video ad-blocking script and registration name.
+- RC6: shared native anti-adblock and video registration planning and Qt adapter.
+- RC7: consolidate Python script adapters into `shadow/script_runtime.py`; retire three redundant modules after checking callers and packaging references.
+
+Qt registration and browser-side JavaScript execution remain unchanged. Video installation remains disabled by default. No new dependencies in 1.2.0.
+
+## Validation
+
+Maintainer reported all seven release candidates passed local validation. Stable wheel and production browser must be tested before publication.

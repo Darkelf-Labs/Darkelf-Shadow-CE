@@ -1,3 +1,4 @@
+import hashlib as _rc7_hashlib
 import tempfile
 from pathlib import Path
 import darkelf_native as n
@@ -122,13 +123,18 @@ if not (n.request_policy("cdn.jsdelivr.net", "example.com", "script", "video.js"
     raise AssertionError("Smoke test failed at original line 79")
 unified = n.NativeFilterEngine("||ads.test^$image,third-party\n@@||ads.test/ok^$image")
 if not (
-    unified.evaluate_request("https://ads.test/a", "ads.test", "example.com", "image", "/a", "ads.test", "example.com")[0]
+    unified.evaluate_request("https://ads.test/a", "ads.test", "example.com", "image", "/a", ("ads.test", "example.com"))[0]
 ):
     raise AssertionError("Smoke test failed at original line 81")
 if not (
-    not unified.evaluate_request("https://ads.test/ok", "ads.test", "example.com", "image", "/ok", "ads.test", "example.com")[
-        0
-    ]
+    not unified.evaluate_request(
+        "https://ads.test/ok",
+        "ads.test",
+        "example.com",
+        "image",
+        "/ok",
+        ("ads.test", "example.com"),
+    )[0]
 ):
     raise AssertionError("Smoke test failed at original line 82")
 if not (
@@ -138,31 +144,305 @@ if not (
         "example.com",
         "image",
         "/ads/banner.png",
-        "example.com",
-        "example.com",
+        ("example.com", "example.com"),
     )
     == (True, "HIGH_CONFIDENCE_AD_ASSET")
 ):
     raise AssertionError("Smoke test failed at original line 85")
 if not (
     unified.evaluate_request(
-        "https://doubleclick.net/", "doubleclick.net", "example.com", "document", "/", "doubleclick.net", "example.com"
+        "https://doubleclick.net/", "doubleclick.net", "example.com", "document", "/", ("doubleclick.net", "example.com")
     )
     == (False, None)
 ):
     raise AssertionError("Smoke test failed at original line 94")
 if not (
     unified.evaluate_request(
-        "https://doubleclick.net/", "doubleclick.net", "example.com", "subdocument", "/", "doubleclick.net", "example.com"
+        "https://doubleclick.net/", "doubleclick.net", "example.com", "subdocument", "/", ("doubleclick.net", "example.com")
     )
     == (True, "AD_SUBDOCUMENT: doubleclick.net")
 ):
     raise AssertionError("Smoke test failed at original line 97")
 if not (
     unified.evaluate_request(
-        "https://ads.test/a", "ads.test", "browserbench.org", "image", "/a", "ads.test", "browserbench.org"
+        "https://ads.test/a", "ads.test", "browserbench.org", "image", "/a", ("ads.test", "browserbench.org")
     )
     == (False, None)
 ):
     raise AssertionError("Smoke test failed at original line 100")
-print("1.0.0 stable migration smoke tests passed")
+
+
+if not n.is_domain("WWW.Example.com.", "example.com") or n.is_domain("fakeexample.com", "example.com"):
+    raise AssertionError("Domain boundary regression")
+if not n.local_host_allowed("192.168.1.1") or n.local_host_allowed("10.tracker.example"):
+    raise AssertionError("Local host regression")
+if n.strip_tracking_query("a=%26&utm_source=x&a=2&flag", ["utm_source"]) != "a=%26&a=2&flag":
+    raise AssertionError("Query preservation regression")
+if n.request_policy("doubleclick.net", "fakegithub.com", "image", "", False, True)[0] != 2:
+    raise AssertionError("Lookalike domain bypass regression")
+shield = n.NativeScriptShield("standard", [], ["blocked.test"])
+if not shield.allows_request("site.test", "blocked.test", "script"):
+    raise AssertionError("Standard mode regression")
+shield.set_mode("enhanced")
+if shield.allows_request("site.test", "blocked.test", "script"):
+    raise AssertionError("Blocked host regression")
+if not shield.allows_request("site.test", "site.test", "script"):
+    raise AssertionError("Same host regression")
+if shield.allows_request("site.test", "other.test", "script"):
+    raise AssertionError("Enhanced third-party regression")
+shield.set_mode("strict")
+if shield.allows_javascript("site.test"):
+    raise AssertionError("Strict mode regression")
+shield.set_permission("site.test", "temporary")
+if not shield.allows_request("site.test", "other.test", "script"):
+    raise AssertionError("Temporary permission regression")
+if shield.persistent_permissions() != ([], ["blocked.test"]):
+    raise AssertionError("Temporary permission persistence regression")
+if not shield.allows_request("site.test", "blocked.test", None):
+    raise AssertionError("Inactive resource regression")
+print("1.1.0 migration smoke tests passed")
+
+# RC3 MiniAI matching parity.
+if not n.sentinel_domain_matches("a.example.com", "example.com"):
+    raise AssertionError("MiniAI domain match")
+if n.sentinel_domain_matches("fakeexample.com", "example.com"):
+    raise AssertionError("MiniAI domain boundary")
+if not n.sentinel_high_risk_tld("a.tk:443", [".tk"]):
+    raise AssertionError("MiniAI TLD")
+if not n.sentinel_token_present("/canvas?x=1", "canvas") or n.sentinel_token_present("/canvases", "canvas"):
+    raise AssertionError("MiniAI token boundary")
+if n.sentinel_regex_hits("/ordinary") or n.sentinel_regex_hits("/../") != ["critical"]:
+    raise AssertionError("MiniAI regex parity")
+print("RC3 MiniAI matching smoke tests passed")
+
+# RC4 fixed reference vectors (legacy Python algorithms).
+if n.pq_sha3_512(b"abc").hex() != (
+    "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e"
+    "10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"
+):
+    raise AssertionError("SHA3-512 mismatch")
+if n.pq_derive(b"key", b"darkelf", b"pq-layer").hex() != (
+    "5fdd189c062defbd0a5c47b96b182d5efb83d335606991a7818db876aa01aa38"
+    "2ebea78e68bc219d70858a2f99c9303bd22788cc68177f28f05474646af492fc"
+):
+    raise AssertionError("PQ derivation mismatch")
+print("RC4 cryptographic vectors passed")
+
+if not n.interceptor_captcha_allowed("www.google.com", "/recaptcha/api.js"):
+    raise AssertionError("CAPTCHA path regression")
+if n.interceptor_captcha_allowed("fakehcaptcha.com", "/"):
+    raise AssertionError("CAPTCHA boundary regression")
+if n.interceptor_captcha_allowed("google.com", "/other"):
+    raise AssertionError("CAPTCHA path scope regression")
+if not n.interceptor_compat_allowed("GMAIL.COM.", "cdn.gstatic.com"):
+    raise AssertionError("Compatibility regression")
+if n.interceptor_compat_allowed("fakegmail.com", "gstatic.com"):
+    raise AssertionError("Compatibility boundary regression")
+for scheme, document, known, expected in (
+    ("http", False, False, 1),
+    ("http", True, True, 2),
+    ("http", True, False, 0),
+    ("https", False, True, 0),
+):
+    if n.interceptor_https_action(scheme, document, known) != expected:
+        raise AssertionError("HTTPS action regression")
+print("RC5 interceptor policy smoke tests passed")
+
+
+# RC6 native Sentinel state and threshold boundaries.
+state = n.NativeSentinelState()
+state.tracker_hits = 2
+state.malware_hits = 1
+if state.threat_score() != 8:
+    raise AssertionError("Sentinel score regression")
+for i in range(8):
+    engaged, panic = state.record_critical(float(i + 1), 60.0, 4, 8)
+    if engaged != (i == 3) or panic != (i == 7):
+        raise AssertionError("Sentinel threshold regression")
+if not state.lockdown_active or state.lockdown_triggered_at != 4.0:
+    raise AssertionError("Sentinel lockdown regression")
+state.clear_critical()
+state.lockdown_active = False
+if state.record_critical(100.0, 60.0, 4, 8) != (False, False):
+    raise AssertionError("Sentinel reset regression")
+print("RC6 Sentinel state smoke tests passed")
+
+# RC7 native observation lifecycle.
+
+_rc7 = n.NativePQSession()
+if _rc7.observe("chain", "fp") != _rc7_hashlib.sha3_512(b"chainfp").hexdigest():
+    raise RuntimeError("RC7 chain mismatch")
+_rc7.observe("chain", "fp")
+if _rc7.total_requests != 2 or _rc7.observed() != 1:
+    raise RuntimeError("RC7 duplicate accounting mismatch")
+for _i in range(5000):
+    _rc7.observe("chain", str(_i))
+if _rc7.observed() != 2500 or _rc7.contains("fp"):
+    raise RuntimeError("RC7 FIFO trimming mismatch")
+_rc7.clear()
+if _rc7.total_requests or _rc7.observed():
+    raise RuntimeError("RC7 clear mismatch")
+print("RC7 native observation state smoke tests passed")
+
+# RC8 cache compatibility and recovery.
+with tempfile.TemporaryDirectory() as _dir:
+    _path = Path(_dir) / "merged.txt"
+    _urls = ["https://example.com/list"]
+    _texts = ["||ads.example^\n##.ad"]
+    _compiled, _hit = n.load_merged_cache(str(_path), _urls, _texts)
+    if _hit or _compiled != n.compile_filterlists(_texts):
+        raise RuntimeError("RC8 initial merge mismatch")
+    _digest = _rc7_hashlib.sha256(b"darkelf-merge-v3-native\0")
+    for _value in _urls + _texts:
+        _encoded = _value.encode("utf-8")
+        _digest.update(len(_encoded).to_bytes(8, "big"))
+        _digest.update(_encoded)
+    if not _path.read_text().startswith("! Darkelf source SHA256: " + _digest.hexdigest() + "\n"):
+        raise RuntimeError("RC8 cache signature mismatch")
+    if n.load_merged_cache(str(_path), _urls, _texts) != (_compiled, True):
+        raise RuntimeError("RC8 cache hit mismatch")
+    _path.write_text(_path.read_text() + "corrupt")
+    if n.load_merged_cache(str(_path), _urls, _texts) != (_compiled, False):
+        raise RuntimeError("RC8 cache recovery mismatch")
+    if n.load_merged_cache(str(_path), _urls, ["||other.example^"])[1]:
+        raise RuntimeError("RC8 stale cache accepted")
+print("RC8 native merged-cache smoke tests passed")
+
+# RC9 atomic policy updates and persistence snapshots.
+_rc9 = n.NativeScriptShield("invalid", ["trusted.example"], ["blocked.example"])
+if _rc9.settings_snapshot() != ("standard", ["trusted.example"], ["blocked.example"]):
+    raise RuntimeError("RC9 settings initialization mismatch")
+if _rc9.update_mode("strict") != "strict":
+    raise RuntimeError("RC9 mode update mismatch")
+try:
+    _rc9.update_mode("invalid")
+except ValueError:
+    pass
+else:
+    raise RuntimeError("RC9 invalid mode accepted")
+if _rc9.mode != "strict":
+    raise RuntimeError("RC9 invalid mode changed state")
+if _rc9.update_permission("trusted.example", "temporary") != ([], ["blocked.example"]):
+    raise RuntimeError("RC9 temporary permission persisted")
+if not _rc9.allows_javascript("trusted.example"):
+    raise RuntimeError("RC9 temporary permission lost")
+if _rc9.update_permission("", "trusted") is not None:
+    raise RuntimeError("RC9 invalid host accepted")
+if _rc9.update_permission("blocked.example", "default") != ([], []):
+    raise RuntimeError("RC9 permission reset mismatch")
+print("RC9 native settings snapshot smoke tests passed")
+
+print("Darkelf Native 1.1.0 stable smoke tests passed")
+
+# RC1: exact output parity with the original Python script generator.
+if _rc7_hashlib.sha256(n.build_scriptlet('main', False).encode()).hexdigest() != (
+    "8d0a03a264a2aeac0161bad3c3c18d70112457702f932e62de28c43716c5b393"
+):
+    raise RuntimeError("Scriptlet output parity regression")
+if _rc7_hashlib.sha256(n.build_scriptlet('main', True).encode()).hexdigest() != (
+    "88128a326f20aff25853f3b7c3522d72f5ecd09e089a7baae90005ce3e47e25c"
+):
+    raise RuntimeError("Scriptlet output parity regression")
+if _rc7_hashlib.sha256(n.build_scriptlet('application', False).encode()).hexdigest() != (
+    "eebbc2101acae4ac80bf1df3cba7e187ce5cb48f4269b87314059f6856194f7c"
+):
+    raise RuntimeError("Scriptlet output parity regression")
+if _rc7_hashlib.sha256(n.build_scriptlet('application', True).encode()).hexdigest() != (
+    "11a0b137a39d6421d7da0c84e59bba7f74594f942e3aa6b43df79066567980ca"
+):
+    raise RuntimeError("Scriptlet output parity regression")
+try:
+    n.build_scriptlet("invalid", False)
+except ValueError:
+    pass
+else:
+    raise RuntimeError("Invalid scriptlet world accepted")
+print("1.2.0 RC1 scriptlet parity tests passed")
+
+# RC2 registration plan parity.
+for _enabled in (False, True):
+    for _main in (False, True):
+        for _debug in (False, True):
+            _worlds = (["application", "main"] if _main else ["application"]) if _enabled else []
+            _expected = [
+                (f"DarkelfAntiAdblockV5-{world}-{phase}", world, phase, n.build_scriptlet(world, _debug))
+                for world in _worlds
+                for phase in ("creation", "ready")
+            ]
+            if n.injection_plan(_enabled, _main, _debug) != _expected:
+                raise RuntimeError("RC2 registration plan regression")
+for _flag in ("1", " TRUE ", "yes", "ON"):
+    if not n.flag_enabled(_flag):
+        raise RuntimeError("RC2 flag regression")
+for _flag in ("", "0", "false", "other"):
+    if n.flag_enabled(_flag):
+        raise RuntimeError("RC2 disabled flag regression")
+print("1.2.0 RC2 injection plan tests passed")
+
+# RC3 Canvas policy boundaries.
+for host, path, session, expected in (
+    ("", "", [], "blocked"),
+    ("WWW.GITHUB.COM.", "", [], "trusted"),
+    ("fakegithub.com", "", [], "blocked"),
+    ("google.com", "", [], "compatible"),
+    ("duckduckgo.com", "", [], "protected"),
+    ("browserleaks.com", "/proxy", [], "protected"),
+    ("browserleaks.com", "/", [], "blocked"),
+    ("example.com", "", ["example.com"], "trusted"),
+    ("sub.example.com", "", ["example.com"], "blocked"),
+):
+    if n.canvas_mode(host, path, session) != expected:
+        raise RuntimeError(f"Canvas mode mismatch: {host} {path}")
+print("1.2.0 RC3 Canvas policy tests passed")
+
+# RC4 byte-for-byte fingerprint script parity.
+for _kind, _digest in (
+    ("hardware", "6006f83abdde6d99d60cd5c9590c3cbcddd233fcca4de70f106ae77c84eb487d"),
+    ("webgl", "c2e296509df9524f2d5f3bc399edb08aa385b83e57fdfae06050aef9c3c0befe"),
+    ("audio", "9ce3b0a8be67f447975fbbb40678513dd4833ad30de70c6e8a1f03599025ef14"),
+    ("battery", "b2e4f7c5bf7786121c50eb5602334424d982f6a41d5ff17019806cb16eb573b1"),
+    ("font", "1f6eed11d07497f94e04998c8436e3cfad58d9eebb41b2126223ca2f077a99bb"),
+    ("concurrency", "82d4de57b8e7503196d97e0a74e3c95ccf90b9cb7119bb72de84c9db1882a575"),
+    ("environment", "aeca47165d70f8bd57b356040b26f731fee51830a0a88afebb2a2e891f71d386"),
+):
+    if _rc7_hashlib.sha256(n.fingerprint_script(_kind).encode()).hexdigest() != _digest:
+        raise RuntimeError(f"RC4 fingerprint script mismatch: {_kind}")
+try:
+    n.fingerprint_script("unknown")
+except ValueError:
+    pass
+else:
+    raise RuntimeError("RC4 unknown script accepted")
+print("1.2.0 RC4 fingerprint script parity tests passed")
+
+# RC5 video script byte parity.
+if n.video_adblock_name() != 'darkelf-original-video-adblock-v1':
+    raise RuntimeError("RC5 video script name mismatch")
+if _rc7_hashlib.sha256(n.video_adblock_script().encode()).hexdigest() != (
+    "c93b7f5fa1789203ec0de66576d4f2d1de07b9e623e2f7c846bd178fc2cc0c99"
+):
+    raise RuntimeError("RC5 video script parity mismatch")
+print("1.2.0 RC5 video script parity tests passed")
+
+# RC6 shared registration parity.
+for _enabled in (False, True):
+    for _main in (False, True):
+        for _debug in (False, True):
+            _expected = [(*entry, False) for entry in n.injection_plan(_enabled, _main, _debug)]
+            if n.native_script_plan("anti_adblock", _enabled, _main, _debug) != _expected:
+                raise RuntimeError("RC6 anti-adblock registration mismatch")
+if n.native_script_plan("video", False, False, False):
+    raise RuntimeError("RC6 disabled video registration")
+if n.native_script_plan("video", True, False, False) != [
+    (n.video_adblock_name(), "main", "creation", n.video_adblock_script(), False)
+]:
+    raise RuntimeError("RC6 video registration mismatch")
+try:
+    n.native_script_plan("unknown", True, False, False)
+except ValueError:
+    pass
+else:
+    raise RuntimeError("RC6 unknown family accepted")
+print("1.2.0 RC6 shared script runtime tests passed")
+
+print("Darkelf Native 1.2.0 stable regression smoke tests passed")

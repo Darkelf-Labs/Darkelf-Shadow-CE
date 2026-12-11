@@ -975,7 +975,7 @@ class AboutPage(QWidget):
         font-weight:800;
         """)
 
-        version = SettingsChip("Version 7.1.9", accent)
+        version = SettingsChip("Version 7.1.10", accent)
         license_chip = SettingsChip("LGPL-3.0", accent)
 
         badges = QHBoxLayout()

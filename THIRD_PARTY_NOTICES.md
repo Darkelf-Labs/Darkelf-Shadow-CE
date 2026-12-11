@@ -1,6 +1,6 @@
 # Darkelf Shadow CE — Third-Party Notices
 
-**Release:** 7.1.9
+**Release:** 7.1.10
 
 Darkelf Shadow CE is licensed under LGPL-3.0-only. Third-party components retain their own copyrights, licenses and attribution requirements.
 
@@ -24,11 +24,11 @@ CPython 3.14 (release build environment reported 3.14.10). Copyright © Python S
 
 ## Native Rust filtering engine
 
-Darkelf Native 1.0.0 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
+Darkelf Native 1.2.0 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
 
 ### Rust dependency inventory
 
-The following inventory is generated from the supplied 1.0.0 Cargo.lock. It includes platform-specific, transitive and build dependencies; not all are linked into the distributed wheel. The authoritative repository files are `darkelf-native/Cargo.lock` and `darkelf-native/Cargo.toml`. Verify against the actual release lockfile and preserve upstream license and NOTICE texts for distributed components.
+The following inventory is generated from the supplied 1.2.0 Cargo.lock. It includes platform-specific, transitive and build dependencies; not all are linked into the distributed wheel. The authoritative repository files are `darkelf-native/Cargo.lock` and `darkelf-native/Cargo.toml`. Verify against the actual release lockfile and preserve upstream license and NOTICE texts for distributed components.
 
 | Component | Version |
 | --- | --- |
@@ -39,13 +39,17 @@ The following inventory is generated from the supplied 1.0.0 Cargo.lock. It incl
 | bit-set | 0.8.0 |
 | bit-vec | 0.8.0 |
 | bitflags | 2.13.2 |
+| block-buffer | 0.10.4 |
 | bumpalo | 3.20.4 |
 | bytes | 1.12.2 |
 | cc | 1.13.0 |
 | cfg-if | 1.0.5 |
 | cfg_aliases | 0.2.2 |
 | chacha20 | 0.10.2 |
+| cpufeatures | 0.2.17 |
 | cpufeatures | 0.3.2 |
+| crypto-common | 0.1.7 |
+| digest | 0.10.7 |
 | displaydoc | 0.2.7 |
 | fancy-regex | 0.16.2 |
 | find-msvc-tools | 0.1.17 |
@@ -56,9 +60,11 @@ The following inventory is generated from the supplied 1.0.0 Cargo.lock. It incl
 | futures-sink | 0.3.34 |
 | futures-task | 0.3.34 |
 | futures-util | 0.3.34 |
+| generic-array | 0.14.7 |
 | getrandom | 0.2.17 |
 | getrandom | 0.4.4 |
 | heck | 0.5.0 |
+| hmac | 0.12.1 |
 | http | 1.6.0 |
 | http-body | 1.1.0 |
 | http-body-util | 0.1.5 |
@@ -78,6 +84,7 @@ The following inventory is generated from the supplied 1.0.0 Cargo.lock. It incl
 | ipnet | 2.12.3 |
 | itoa | 1.0.19 |
 | js-sys | 0.3.107 |
+| keccak | 0.1.6 |
 | libc | 0.2.191 |
 | litemap | 0.8.3 |
 | log | 0.4.35 |
@@ -119,6 +126,8 @@ The following inventory is generated from the supplied 1.0.0 Cargo.lock. It incl
 | serde_derive | 1.0.230 |
 | serde_json | 1.0.157 |
 | serde_urlencoded | 0.7.1 |
+| sha2 | 0.10.9 |
+| sha3 | 0.10.9 |
 | shlex | 2.0.1 |
 | slab | 0.4.12 |
 | smallvec | 1.16.6 |
@@ -143,11 +152,13 @@ The following inventory is generated from the supplied 1.0.0 Cargo.lock. It incl
 | tracing | 0.1.44 |
 | tracing-core | 0.1.36 |
 | try-lock | 0.2.5 |
+| typenum | 1.20.1 |
 | unicode-ident | 1.0.27 |
 | untrusted | 0.9.0 |
 | url | 2.5.9 |
 | utf8_iter | 1.1.0 |
 | utf_types | 1.0.0 |
+| version_check | 0.9.5 |
 | want | 0.3.2 |
 | wasi | 0.11.1+wasi-snapshot-preview1 |
 | wasm-bindgen | 0.2.130 |

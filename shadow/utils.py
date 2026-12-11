@@ -7,6 +7,8 @@ import time
 
 # PySide6 imports AFTER Chromium flags are set
 from PySide6.QtCore import QUrl
+from darkelf_native import is_domain as _native_is_domain
+from darkelf_native import strip_tracking_query
 
 
 def is_domain(host: str, domain: str) -> bool:
@@ -17,10 +19,7 @@ def is_domain(host: str, domain: str) -> bool:
         www.youtube.com → youtube.com ✅
         evil-youtube.com → youtube.com ❌
     """
-    host = (host or "").lower().strip(".")
-    domain = (domain or "").lower().strip(".")
-
-    return host == domain or host.endswith("." + domain)
+    return _native_is_domain(host or "", domain or "")
 
 
 # ===================== Secure No-Trace Downloads =====================
@@ -68,7 +67,7 @@ def sanitize_url_clearurls(url: str) -> str:
     url_parts = QUrl(url)
     query = url_parts.query()
 
-    new_query = "&".join([part for part in query.split("&") if not any(part.startswith(p + "=") for p in clear_params)])
+    new_query = strip_tracking_query(query, clear_params)
 
     url_parts.setQuery(new_query)
     return url_parts.toString()

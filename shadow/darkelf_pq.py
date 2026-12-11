@@ -7,43 +7,32 @@ Enhanced: thread-safe state transitions, bounded memory, and stricter lifecycle 
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import secrets
 import threading
 import time
-from collections import deque
+
+from darkelf_native import NativePQSession, pq_derive, pq_sha3_512
 
 
 def darkelf_pq_fingerprint(url: str, headers: dict | None = None, seed: bytes | None = None) -> str:
-    h = hashlib.sha3_512()
-    h.update(url.encode("utf-8", errors="ignore"))
-
+    data = bytearray(url.encode("utf-8", errors="ignore"))
     if headers:
         for k, v in sorted(headers.items()):
-            h.update(str(k).encode("utf-8", errors="ignore"))
-            h.update(str(v).encode("utf-8", errors="ignore"))
-
-    # 10s epoch bucket (keeps short-term churn while limiting long-term linkability)
-    h.update(str(int(time.time() // 10)).encode("utf-8"))
-
+            data.extend(str(k).encode("utf-8", errors="ignore"))
+            data.extend(str(v).encode("utf-8", errors="ignore"))
+    data.extend(str(int(time.time() // 10)).encode("utf-8"))
     if seed:
-        h.update(seed)
-
-    return h.hexdigest()
+        data.extend(seed)
+    return pq_sha3_512(bytes(data)).hex()
 
 
 def darkelf_pq_chain(seed: bytes, url: str, counter: int) -> bytes:
-    h = hashlib.sha3_512()
-    h.update(seed)
-    h.update(url.encode("utf-8", errors="ignore"))
-    h.update(counter.to_bytes(8, "big"))
-    return h.digest()
+    return pq_sha3_512(seed + url.encode("utf-8", errors="ignore") + counter.to_bytes(8, "big"))
 
 
 def darkelf_pq_mix(url: str) -> str:
     nonce = secrets.token_hex(8)
-    return hashlib.sha3_512((url + nonce + str(time.time())).encode("utf-8")).hexdigest()
+    return pq_sha3_512((url + nonce + str(time.time())).encode("utf-8")).hex()
 
 
 def darkelf_hkdf_sha3(
@@ -51,8 +40,7 @@ def darkelf_hkdf_sha3(
     salt: bytes = b"darkelf",
     info: bytes = b"pq-layer",
 ) -> bytes:
-    prk = hmac.new(salt, key, hashlib.sha3_512).digest()
-    return hmac.new(prk, info, hashlib.sha3_512).digest()
+    return pq_derive(key, salt, info)
 
 
 class DarkelfPQ:
@@ -69,13 +57,11 @@ class DarkelfPQ:
         self.tab_seeds: dict[str, bytes] = {}
         self.counters: dict[str, int] = {}
         self.canvas_seeds: dict[str, int] = {}
-        self.seen: set[str] = set()
-        self._seen_fifo: deque[str] = deque()  # preserves insertion order for accurate trimming
+        self._native_session = NativePQSession()
 
         self.chain: str | None = None
         self.generation = 0
         self.rekeys = 0
-        self.total_requests = 0
         self.last_update = 0.0
         self.seed_created = 0.0
 
@@ -90,7 +76,7 @@ class DarkelfPQ:
             self._destroyed = False
 
             seed = secrets.token_bytes(32)
-            self.chain = hashlib.sha3_512(seed).hexdigest()
+            self.chain = pq_sha3_512(seed).hex()
 
             self.counters[self.TAB_ID_BOOT] = 1
             self.tab_seeds[self.TAB_ID_BOOT] = seed
@@ -117,7 +103,7 @@ class DarkelfPQ:
             seed = self.get_tab_seed(tab_id)
             counter = self.counters.get(tab_id, 0)
 
-            self.chain = hashlib.sha3_512(seed + url.encode("utf-8", errors="ignore") + counter.to_bytes(8, "big")).hexdigest()
+            self.chain = pq_sha3_512(seed + url.encode("utf-8", errors="ignore") + counter.to_bytes(8, "big")).hex()
 
             self.counters[tab_id] = counter + 1
             self.last_update = time.time()
@@ -138,23 +124,18 @@ class DarkelfPQ:
 
             fp = darkelf_pq_fingerprint(url, seed=seed)
 
-            # Add only if truly new (maintain accurate FIFO mirror for trimming)
-            if fp not in self.seen:
-                self.seen.add(fp)
-                self._seen_fifo.append(fp)
-
-            self.total_requests += 1
-
-            self.chain = hashlib.sha3_512(self.chain.encode("utf-8") + fp.encode("utf-8")).hexdigest()
+            self.chain = self._native_session.observe(self.chain, fp)
             self.last_update = time.time()
 
-            if len(self.seen) > self.MAX_SEEN:
-                target_remove = len(self.seen) - self.TRIM_TO
-                for _ in range(max(0, target_remove)):
-                    if not self._seen_fifo:
-                        break
-                    old = self._seen_fifo.popleft()
-                    self.seen.discard(old)
+    @property
+    def seen(self) -> set[str]:
+        with self._lock:
+            return set(self._native_session.fingerprints())
+
+    @property
+    def total_requests(self) -> int:
+        with self._lock:
+            return self._native_session.total_requests
 
     def status(self) -> str:
         with self._lock:
@@ -189,7 +170,7 @@ class DarkelfPQ:
                 "last_update": int(time.time() - self.last_update),
                 "requests": self.total_requests,
                 "tabs": len(self.tab_seeds),
-                "observed": len(self.seen),
+                "observed": self._native_session.observed(),
             }
 
     def watchdog(self) -> dict:
@@ -241,13 +222,11 @@ class DarkelfPQ:
             self.tab_seeds.clear()
             self.canvas_seeds.clear()
             self.counters.clear()
-            self.seen.clear()
-            self._seen_fifo.clear()
+            self._native_session.clear()
 
             self.chain = None
             self.last_update = 0.0
             self.seed_created = 0.0
-            self.total_requests = 0
 
             self._destroyed = True
 

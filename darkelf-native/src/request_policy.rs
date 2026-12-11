@@ -183,7 +183,7 @@ pub fn request_policy(
     if req_host.ends_with(".amazonaws.com") || group(req_host, SAFE_INFRA) {
         return allow;
     }
-    if SAFE_DOMAINS.iter().any(|d| fp_host.ends_with(*d)) {
+    if group(fp_host, SAFE_DOMAINS) {
         return allow;
     }
     if req_type == "script"

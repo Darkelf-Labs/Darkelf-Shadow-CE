@@ -1,6 +1,8 @@
-"""Profile-scoped active-content policy; no Qt calls on interceptor threads."""
+"""Qt persistence adapter for the mandatory native Script Shield policy."""
 
 from threading import RLock
+
+from darkelf_native import NativeScriptShield
 from PySide6.QtCore import QSettings
 
 
@@ -11,63 +13,37 @@ class ScriptShield:
     def __init__(self):
         self._lock = RLock()
         self._settings = QSettings("Darkelf", "ScriptShield")
-        mode = self._settings.value("mode", "standard", type=str)
-        self._mode = mode if mode in self.MODES else "standard"
-        self._trusted = set(self._settings.value("trusted", [], type=list))
-        self._blocked = set(self._settings.value("blocked", [], type=list))
-        self._temporary = set()
+        self._native = NativeScriptShield(
+            self._settings.value("mode", "standard", type=str),
+            self._settings.value("trusted", [], type=list),
+            self._settings.value("blocked", [], type=list),
+        )
 
     @property
     def mode(self):
         with self._lock:
-            return self._mode
+            return self._native.mode
 
     def set_mode(self, mode):
-        if mode not in self.MODES:
-            raise ValueError(mode)
         with self._lock:
-            self._mode = mode
-            self._settings.setValue("mode", mode)
+            self._settings.setValue("mode", self._native.update_mode(mode))
 
     def permission(self, host):
         with self._lock:
-            if host in self._blocked:
-                return "blocked"
-            if host in self._trusted:
-                return "trusted"
-            if host in self._temporary:
-                return "temporary"
-            return "default"
+            return self._native.permission(host or "")
 
     def set_permission(self, host, permission):
-        if not host or permission not in ("default", "trusted", "temporary", "blocked"):
-            return
         with self._lock:
-            self._trusted.discard(host)
-            self._blocked.discard(host)
-            self._temporary.discard(host)
-            if permission != "default":
-                getattr(self, "_" + permission).add(host)
-            self._settings.setValue("trusted", sorted(self._trusted))
-            self._settings.setValue("blocked", sorted(self._blocked))
+            snapshot = self._native.update_permission(host or "", permission)
+            if snapshot is not None:
+                trusted, blocked = snapshot
+                self._settings.setValue("trusted", trusted)
+                self._settings.setValue("blocked", blocked)
 
     def allows_javascript(self, host):
         with self._lock:
-            if self._mode == "standard":
-                return True
-            permission = self.permission(host)
-            return permission != "blocked" and (self._mode != "strict" or permission in ("trusted", "temporary"))
+            return self._native.allows_javascript(host or "")
 
     def allows_request(self, first, target, kind):
-        if kind not in self.ACTIVE:
-            return True
         with self._lock:
-            if self._mode == "standard":
-                return True
-            if self.permission(target) == "blocked" or self.permission(first) == "blocked":
-                return False
-            if self._mode == "standard" or self.permission(first) in ("trusted", "temporary"):
-                return True
-            if not self.allows_javascript(first):
-                return False
-            return bool(target and (target == first or self.permission(target) in ("trusted", "temporary")))
+            return self._native.allows_request(first or "", target or "", kind)

@@ -37,9 +37,9 @@ impl NativeFilterEngine {
         fp_host: &str,
         req_type: &str,
         path: &str,
-        req_site: &str,
-        fp_site: &str,
+        site_keys: (&str, &str),
     ) -> PyResult<(bool, Option<String>)> {
+        let (req_site, fp_site) = site_keys;
         if req_host.is_empty() || req_type.is_empty() || req_type == "document" {
             return Ok((false, None));
         }

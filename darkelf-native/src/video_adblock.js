@@ -1,16 +1,4 @@
-"""Original experimental Darkelf YouTube player ad filtering.
 
-Install on each HardenedWebPage before its first navigation.
-Live YouTube playback still needs developer testing.
-
-This module does not block CNN ads or video/CDN hosts.
-"""
-
-from __future__ import annotations
-
-SCRIPT_NAME = "darkelf-original-video-adblock-v1"
-
-VIDEO_ADBLOCK_JS = r"""
 (() => {
     'use strict';
 
@@ -264,26 +252,3 @@ VIDEO_ADBLOCK_JS = r"""
 
     window.addEventListener('pageshow', start);
 })();
-"""
-
-
-def install_video_adblock(page, *, enabled: bool = True) -> None:
-    """Register once per page; changes apply on the next document load."""
-    from PySide6.QtWebEngineCore import QWebEngineScript
-
-    scripts = page.scripts()
-
-    for existing in scripts.find(SCRIPT_NAME):
-        scripts.remove(existing)
-
-    if not enabled:
-        return
-
-    script = QWebEngineScript()
-    script.setName(SCRIPT_NAME)
-    script.setSourceCode(VIDEO_ADBLOCK_JS)
-    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-    script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-    script.setRunsOnSubFrames(False)
-
-    scripts.insert(script)

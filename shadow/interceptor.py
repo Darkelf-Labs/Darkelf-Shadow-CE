@@ -1,4 +1,3 @@
-import ipaddress
 # shadow/interceptor.py
 
 
@@ -16,6 +15,12 @@ from PySide6.QtCore import QUrl, QUrlQuery
 
 from shadow.script_shield import ScriptShield
 from shadow.filter_runtime import NativeFilterRuntime
+from darkelf_native import (
+    interceptor_captcha_allowed,
+    interceptor_compat_allowed,
+    interceptor_https_action,
+    local_host_allowed,
+)
 from shadow.utils import is_domain
 from shadow.darkelf_pq import DarkelfPQ
 
@@ -224,33 +229,15 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         Do not allow whole google.com/gstatic.com domains: only their
         /recaptcha/ paths are exempted.
         """
-        host = (qurl.host() or "").lower().rstrip(".")
-        if self._captcha_host_allowed(host):
-            return True
-
-        if is_domain(host, "google.com") or is_domain(host, "gstatic.com"):
-            return "/recaptcha/" in (qurl.path() or "").lower()
-
-        return False
+        return interceptor_captcha_allowed(qurl.host() or "", qurl.path() or "")
 
     @lru_cache(maxsize=4096)
     def _captcha_host_allowed(self, host: str) -> bool:
-        return any(is_domain(host, domain) for domain in self.CAPTCHA_RESOURCE_HOSTS)
+        return interceptor_captcha_allowed(host or "", "")
 
     @lru_cache(maxsize=8192)
     def _compat_resource_allowed(self, first_party_host, target_host):
-        first_party_host = (first_party_host or "").lower().rstrip(".")
-        target_host = (target_host or "").lower().rstrip(".")
-
-        for site, resource in self.COMPATIBILITY_RESOURCE_ALLOW:
-            site_match = first_party_host == site or first_party_host.endswith("." + site)
-
-            resource_match = target_host == resource or target_host.endswith("." + resource)
-
-            if site_match and resource_match:
-                return True
-
-        return False
+        return interceptor_compat_allowed(first_party_host or "", target_host or "")
 
     def interceptRequest(self, info):
         qurl = info.requestUrl()
@@ -556,22 +543,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
     @staticmethod
     @lru_cache(maxsize=4096)
     def _local_host_allowed(host: str) -> bool:
-        host = (host or "").lower().rstrip(".")
-        if host == "localhost":
-            return True
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            return False
-        # Match actual addresses, never public names such as 10.tracker.example.
-        if address.is_loopback:
-            return True
-        if isinstance(address, ipaddress.IPv4Address):
-            number = int(address)
-            if number >> 24 == 10 or number >> 16 == 0xC0A8 or number >> 20 == 0xAC1:
-                return True
-
-        return False
+        return local_host_allowed(host or "")
 
     def _handle_https_upgrade(
         self,
@@ -582,7 +554,8 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         req_type: str | None,
         req_url: str,
     ) -> bool:
-        if scheme == "http" and req_type != "document":
+        action = interceptor_https_action(scheme, req_type == "document", host in self.hsts_hosts)
+        if action == 1:
             https_url = QUrl(qurl)
             https_url.setScheme("https")
             self.hsts_hosts.add(host)
@@ -602,7 +575,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             info.redirect(https_url)
             return True
 
-        if scheme == "http" and host in self.hsts_hosts:
+        if action == 2:
             https_url = QUrl(qurl)
             https_url.setScheme("https")
             info.redirect(https_url)

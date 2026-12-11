@@ -3,8 +3,16 @@ import os
 import secrets
 import platform
 
+from darkelf_native import (
+    canvas_compatibility_domains,
+    canvas_compatibility_mode,
+    canvas_mode,
+    canvas_trusted_domains,
+    fingerprint_script,
+)
+
 from shadow.browser_icons import detect_nav_platform
-from shadow.anti_adblock import install_anti_adblock
+from shadow.script_runtime import install_anti_adblock
 
 
 from PySide6.QtWebEngineCore import (
@@ -88,94 +96,16 @@ class HardenedWebPage(QWebEnginePage):
     # PROTECTED: Qt canvas readback is enabled, while Darkelf's
     # deterministic canvas protection is scheduled. Compatibility documents
     # instead report COMPATIBLE because their injected defenses are bypassed.
-    CANVAS_PROTECTED_DOMAINS = {
-        "espn.com",
-        "target.com",
-        "spotify.com",
-        "chase.com",
-        "bankofamerica.com",
-        "wellsfargo.com",
-        "capitalone.com",
-        "citi.com",
-        "sourceforge.net",
-        "duckduckgo.com",
-        "google.com",
-        "gmail.com",
-        "googleusercontent.com",
-        "gstatic.com",
-        "outlook.com",
-        "office.net",
-        "rophimx.net",
-    }
 
     # TRUSTED: normal/native canvas behavior. Keep this list very small.
-    CANVAS_TRUSTED_DOMAINS = {
-        "github.com",
-        "coveryourtracks.eff.org",
-        "login.microsoftonline.com",
-        "outlook.live.com",
-        "outlook.office.com",
-        "outlook.office365.com",
-        "microsoft.com",
-        "appleid.apple.com",
-        "account.apple.com",
-        "darkelfbrowser.com",
-    }
+    CANVAS_TRUSTED_DOMAINS = frozenset(canvas_trusted_domains())
 
     # Path-scoped protected exceptions.
-    CANVAS_PROTECTED_URLS = {
-        ("browserleaks.com", "/proxy"),
-    }
 
-    COMPATIBILITY_MODE_DOMAINS = {
-        "degreeinfo.com",
-        # Google / Gmail / Workspace
-        "google.com",
-        "gmail.com",
-        "googleapis.com",
-        "googleusercontent.com",
-        "gstatic.com",
-        "ggpht.com",
-        "googlemail.com",
-        "workspace.google.com",
-        "accounts.google.com",
-        "github.com",
-        "appleid.apple.com",
-        "account.apple.com",
-        # TikTok
-        "tiktok.com",
-        "tiktokcdn.com",
-        "tiktokcdn-us.com",
-        "ttwstatic.com",
-        "tiktokv.com",
-        # Messaging
-        "zalo.me",
-        "zaloapp.com",
-        "zadn.vn",
-        "whatsapp.com",
-        "whatsapp.net",
-        "discord.com",
-        "discordapp.com",
-        # Microsoft / Outlook
-        "outlook.live.com",
-        "login.microsoftonline.com",
-        "login.live.com",
-        # Darkelf website
-        "darkelfbrowser.com",
-        # Spotify
-        "spotify.com",
-        # Sites that rely on strict bot/authentication challenges
-        "sourceforge.net",
-    }
+    COMPATIBILITY_MODE_DOMAINS = frozenset(canvas_compatibility_domains())
 
     def _compatibility_mode(self, host):
-        host = (host or "").lower().rstrip(".")
-
-        for domain in self.COMPATIBILITY_MODE_DOMAINS:
-            if self._host_matches_domain(host, domain):
-                return True
-
-        return False
+        return canvas_compatibility_mode(host or "")
 
     def __init__(self, parent=None, profile=None, canvas_seed=None):
         view = parent
@@ -1035,306 +965,23 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_fingerprint_hardware_protection(self):
-        script = """
-        (() => {
-          // Always spoof deviceMemory as missing/undefined (shows N/A)
-          try {
-            Object.defineProperty(navigator, "deviceMemory", {
-              get: () => undefined,
-              configurable: true
-            });
-          } catch(e){}
-          // Optional: continue randomizing hardwareConcurrency as before
-          try {
-            const cpuRand = Math.floor(Math.random() * 11) + 2;
-            Object.defineProperty(navigator, "hardwareConcurrency", {
-              get: () => cpuRand,
-              configurable: true
-            });
-          } catch(e){}
-        })();
-        """
+        script = fingerprint_script("hardware")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_webgl_fingerprint_per_domain(self):
-        script = """
-        (() => {
-            function stringHash(s) {
-                let h = 2166136261;
-                for (let i = 0; i < s.length; i++) {
-                    h ^= s.charCodeAt(i);
-                    h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
-                }
-                return h >>> 0;
-            }
-
-            const SEED = stringHash(location.hostname);
-
-            function seededRand(seed) {
-                let a = seed + 0x6D2B79F5;
-                a = Math.imul(a ^ a >>> 15, a | 1);
-                a ^= a + Math.imul(a ^ a >>> 7, a | 61);
-                return ((a ^ a >>> 14) >>> 0) / 4294967296;
-            }
-
-            // 🔥 REALISTIC GPU PROFILES
-            const PLATFORM = navigator.platform.toLowerCase();
-
-            const PROFILES = {
-                mac: [
-                    {
-                        vendor: "Google Inc. (Apple)",
-                        renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)"
-                    },
-                    {
-                        vendor: "Google Inc. (Apple)",
-                        renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)"
-                    }
-                ],
-                win: [
-                    {
-                        vendor: "Google Inc. (Intel)",
-                        renderer: "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)"
-                    },
-                    {
-                        vendor: "Google Inc. (NVIDIA)",
-                        renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)"
-                    }
-                ],
-                linux: [
-                    {
-                        vendor: "Google Inc. (X.Org)",
-                        renderer: "ANGLE (AMD, AMD Radeon RX 580 (POLARIS10), OpenGL 4.6)"
-                    },
-                    {
-                        vendor: "Google Inc. (Mesa)",
-                        renderer: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)"
-                    }
-                ]
-            };
-
-            function pickProfile() {
-                let list;
-
-                if (PLATFORM.includes("mac")) list = PROFILES.mac;
-                else if (PLATFORM.includes("win")) list = PROFILES.win;
-                else list = PROFILES.linux;
-
-                // deterministic per-domain but still realistic
-                return list[SEED % list.length];
-            }
-
-            const PROFILE = pickProfile();
-
-            function patchWebGL(ctxName) {
-                let proto = window[ctxName] && window[ctxName].prototype;
-                if (!proto) return;
-
-                let _getParameter = proto.getParameter;
-
-                proto.getParameter = function(param) {
-                    switch (param) {
-                        case 37445: return PROFILE.vendor;   // UNMASKED_VENDOR_WEBGL
-                        case 37446: return PROFILE.renderer; // UNMASKED_RENDERER_WEBGL
-                        case 7936:  return PROFILE.vendor;   // VENDOR
-                        case 7937:  return PROFILE.renderer; // RENDERER
-                        case 35724: return "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)";
-                        case 7938:  return "WebGL 2.0 (OpenGL ES 3.0 Chromium)";
-                    }
-
-                    return _getParameter.apply(this, arguments);
-                };
-            }
-
-            // JS WebGL spoofing is inactive; this file does not verify native patches.
-            // patchWebGL('WebGLRenderingContext');
-            // patchWebGL('WebGL2RenderingContext');
-        })();
-        """
+        script = fingerprint_script("webgl")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_audio_randomized_defense(self):
-        script = r"""
-        (function() {
-
-            function hashString(str) {
-                let h = 2166136261 >>> 0;
-                for (let i = 0; i < str.length; i++) {
-                    h ^= str.charCodeAt(i);
-                    h = Math.imul(h, 16777619);
-                }
-                return h >>> 0;
-            }
-
-            function mulberry32(a) {
-                return function() {
-                    var t = a += 0x6D2B79F5;
-                    t = Math.imul(t ^ t >>> 15, t | 1);
-                    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-                    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-                }
-            }
-
-            const domain = location.hostname;
-            const seed = hashString(domain);
-            const rand = mulberry32(seed);
-
-            const amplitude = 1e-7; // very small noise
-
-            function perturb(data) {
-                for (let i = 0; i < data.length; i++) {
-                    data[i] += (rand() - 0.5) * amplitude;
-                }
-                return data;
-            }
-
-            const origGetChannelData = AudioBuffer.prototype.getChannelData;
-            AudioBuffer.prototype.getChannelData = function() {
-                const data = origGetChannelData.apply(this, arguments);
-                return perturb(data);
-            };
-
-            if (AudioBuffer.prototype.copyFromChannel) {
-                const origCopy = AudioBuffer.prototype.copyFromChannel;
-                AudioBuffer.prototype.copyFromChannel = function(dest, channel, start) {
-                    origCopy.apply(this, arguments);
-                    perturb(dest);
-                };
-            }
-
-        })();
-        """
+        script = fingerprint_script("audio")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_battery_defense(self):
-        script = r"""
-        if ("getBattery" in navigator) {
-          navigator.getBattery = function() {
-            return Promise.resolve({
-              charging: true,
-              chargingTime: 0,
-              dischargingTime: Infinity,
-              level: 1,
-              addEventListener: function(){},
-              removeEventListener: function(){},
-              onchargingchange: null,
-              onlevelchange: null
-            });
-          };
-        }
-        """
+        script = fingerprint_script("battery")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_font_protection(self):
-        script = r"""
-        (function() {
-
-            function hashString(str) {
-                let h = 2166136261 >>> 0;
-
-                for (let i = 0; i < str.length; i++) {
-                    h ^= str.charCodeAt(i);
-                    h = Math.imul(h, 16777619);
-                }
-
-                return h >>> 0;
-            }
-
-            function mulberry32(a) {
-                return function() {
-                    var t = a += 0x6D2B79F5;
-                    t = Math.imul(t ^ t >>> 15, t | 1);
-                    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-
-                    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-                }
-            }
-
-            const seed = hashString(
-                window.__darkelfSeed || location.hostname
-            );
-
-            const rand = mulberry32(seed);
-
-
-            // --------------------------------------------------
-            // 1. Fixed conservative font allowlist
-            // --------------------------------------------------
-            //
-            // Keep the exposed font set small and stable.
-            // Font availability is intentionally NOT randomized.
-
-            const commonFonts = [
-                "Arial",
-                "Times New Roman",
-                "Courier New",
-                "Verdana",
-                "Georgia"
-            ];
-
-            const fakeInstalled = new Set(
-                commonFonts.map(font => font.toLowerCase())
-            );
-
-
-            // --------------------------------------------------
-            // Patch document.fonts.check()
-            // --------------------------------------------------
-
-            if (document.fonts && document.fonts.check) {
-
-                const origCheck = document.fonts.check;
-
-                document.fonts.check = function(str) {
-
-                    const match = str.match(
-                        /^\d+px\s+["']?([^"']+)["']?/
-                    );
-
-                    if (match) {
-                        const font = match[1].toLowerCase();
-                        return fakeInstalled.has(font);
-                    }
-
-                    return origCheck.apply(this, arguments);
-                };
-            }
-
-
-            // --------------------------------------------------
-            // 2. Canvas text metric perturbation
-            // --------------------------------------------------
-
-            const amplitude = 0.01;
-
-            const origMeasureText =
-                CanvasRenderingContext2D.prototype.measureText;
-
-            CanvasRenderingContext2D.prototype.measureText =
-                function(text) {
-
-                    const metrics =
-                        origMeasureText.apply(this, arguments);
-
-                    const noise =
-                        (rand() - 0.5) * amplitude;
-
-                    return new Proxy(metrics, {
-
-                        get(target, prop) {
-
-                            if (prop === "width") {
-                                return target.width + noise;
-                            }
-
-                            return target[prop];
-                        }
-
-                    });
-                };
-
-        })();
-        """
+        script = fingerprint_script("font")
 
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
@@ -1351,70 +998,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(suppressor_js, name="__darkelf_resize_observer_patch__")
 
     def inject_hw_concurrency_spoof(self):
-        script = """
-        (() => {
-
-            const values = [2,4,6,8];
-
-            const hashHost = (host) => {
-                let h = 0;
-                for (let i = 0; i < host.length; i++) {
-                    h = ((h << 5) - h) + host.charCodeAt(i);
-                    h |= 0;
-                }
-                return Math.abs(h);
-            };
-
-            const getValue = () => {
-                try {
-                    const host = location.hostname || "default";
-                    const idx = hashHost(host) % values.length;
-                    return values[idx];
-                } catch(e) {
-                    return values[Math.floor(Math.random()*values.length)];
-                }
-            };
-
-            const patch = (nav) => {
-                try {
-
-                    Object.defineProperty(nav, "hardwareConcurrency", {
-                        get() { return getValue(); },
-                        configurable: false,
-                        enumerable: true
-                    });
-
-                    Object.defineProperty(Navigator.prototype, "hardwareConcurrency", {
-                        get() { return getValue(); },
-                        configurable: false,
-                        enumerable: true
-                    });
-
-                } catch(e) {}
-            };
-
-            const apply = (win) => {
-                try {
-
-                    if (!win || win.__darkelf_hw_patch)
-                        return;
-
-                    win.__darkelf_hw_patch = true;
-
-                    patch(win.navigator);
-
-                } catch(e) {}
-            };
-
-            apply(window);
-
-            // subframes=True applies this patch inside iframe documents directly;
-            // no permanent DOM MutationObserver is required.
-
-            console.log("[DarkelfAI] hardwareConcurrency domain-randomized");
-
-        })();
-        """
+        script = fingerprint_script("concurrency")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_iframe_environment_harmonizer(self):
@@ -1474,135 +1058,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(js, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_stealth_chrome_environment(self):
-        script = """
-        (() => {
-
-            // ---------- deterministic hash ----------
-            const hashString = (str) => {
-                let h = 0;
-                for (let i = 0; i < str.length; i++) {
-                    h = (h << 5) - h + str.charCodeAt(i);
-                    h |= 0;
-                }
-                return Math.abs(h);
-            };
-
-            // ---------- seeded shuffle ----------
-            const seededShuffle = (array, seed) => {
-                let arr = array.slice();
-                for (let i = arr.length - 1; i > 0; i--) {
-                    seed = (seed * 9301 + 49297) % 233280;
-                    const j = Math.floor((seed / 233280) * (i + 1));
-                    [arr[i], arr[j]] = [arr[j], arr[i]];
-                }
-                return arr;
-            };
-
-            // ---------- PATCH: plugins ----------
-            const patchPlugins = (nav, win) => {
-                try {
-                    if (!nav) return;
-
-                    const host = (win.location && win.location.hostname) || "default";
-                    const seed = hashString(host);
-
-                    const basePlugins = [
-                        { name: "Chrome PDF Plugin", filename: "internal-pdf-viewer" },
-                        { name: "Chrome PDF Viewer", filename: "mhjfbmdgcfjbbpaeojofohoefgiehjai" },
-                        { name: "Native Client", filename: "internal-nacl-plugin" }
-                    ];
-
-                    let plugins;
-
-                    // 🔥 Modern Chrome behavior: sometimes empty
-                    if (seed % 3 === 0) {
-                        plugins = [];
-                    } else {
-                        plugins = seededShuffle(basePlugins, seed);
-
-                        // Slight variation (2–3 plugins)
-                        const cut = 2 + (seed % 2);
-                        plugins = plugins.slice(0, cut);
-                    }
-
-                    // emulate PluginArray
-                    plugins.length = plugins.length;
-                    plugins.item = (i) => plugins[i];
-                    plugins.namedItem = (name) =>
-                        plugins.find(p => p.name === name);
-
-                    Object.defineProperty(nav, 'plugins', {
-                        get: () => plugins,
-                        configurable: true
-                    });
-
-                    // keep mimeTypes consistent
-                    Object.defineProperty(nav, 'mimeTypes', {
-                        get: () => [],
-                        configurable: true
-                    });
-
-                } catch (e) {}
-            };
-
-            const patchChromeRuntime = (win) => {
-                try {
-                    if (!win.chrome)
-                        win.chrome = {};
-
-                    if (!win.chrome.runtime) {
-                        Object.defineProperty(win.chrome, 'runtime', {
-                            get: () => ({}),
-                            configurable: true
-                        });
-                    }
-                } catch (e) {}
-            };
-
-            const patchPermissions = (nav) => {
-                try {
-                    if (nav.permissions && nav.permissions.query) {
-
-                        const originalQuery = nav.permissions.query.bind(nav.permissions);
-
-                        nav.permissions.query = function(parameters) {
-
-                            if (parameters && parameters.name === 'notifications') {
-                                return Promise.resolve({
-                                    state: Notification.permission
-                                });
-                            }
-
-                            return originalQuery(parameters);
-                        };
-                    }
-                } catch (e) {}
-            };
-
-            const apply = (win) => {
-                try {
-                    if (!win || win.__darkelf_chrome_env)
-                        return;
-
-                    win.__darkelf_chrome_env = true;
-
-                    patchPlugins(win.navigator, win); // ✅ updated
-                    patchChromeRuntime(win);
-                    patchPermissions(win.navigator);
-
-                } catch (e) {}
-            };
-
-            // apply to main window
-            apply(window);
-
-            // subframes=True applies this environment inside iframe documents
-            // directly, avoiding another permanent DOM observer.
-
-            console.log('[DarkelfAI] Chrome environment randomized per domain');
-
-        })();
-        """
+        script = fingerprint_script("environment")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_youtube_js_spoof(self):
@@ -1718,33 +1174,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_global_chrome_spoof()
 
     def _canvas_mode(self, host, path=""):
-        """Return blocked, protected, compatible, or trusted for this document."""
-        host = (host or "").lower().rstrip(".")
-        path = path or ""
-
-        if not host:
-            return "blocked"
-
-        # A user may grant native/TRUSTED canvas access for the current
-        # Darkelf session. Closing Darkelf clears this set.
-        # Automatic session grants apply to the exact challenged host only.
-        for domain in self._canvas_session_trusted:
-            if host == domain:
-                return "trusted"
-
-        for domain in self.CANVAS_TRUSTED_DOMAINS:
-            if self._host_matches_domain(host, domain):
-                return "trusted"
-
-        for domain in self.CANVAS_PROTECTED_DOMAINS:
-            if self._host_matches_domain(host, domain):
-                return "compatible" if self._compatibility_mode(host) else "protected"
-
-        for allowed_host, allowed_path in self.CANVAS_PROTECTED_URLS:
-            if self._host_matches_domain(host, allowed_host) and path.startswith(allowed_path):
-                return "compatible" if self._compatibility_mode(host) else "protected"
-
-        return "blocked"
+        return canvas_mode(host or "", path or "", list(self._canvas_session_trusted))
 
     def _privacy_policy_status(self, host, path=""):
         """Describe configured policy, without claiming engine/runtime verification."""

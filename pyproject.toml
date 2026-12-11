@@ -20,7 +20,7 @@ shadow = [
 
 [project]
 name = "darkelf-shadow"
-version = "7.1.9"
+version = "7.1.10"
 description = "Darkelf Shadow — Privacy browser with mandatory native Rust filtering, hardened off-the-record browsing and MiniAI Sentinel"
 authors = [
     { name = "Dr. Kevin Moore" }
@@ -31,7 +31,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "PySide6>=6.12.1",
-    "darkelf-native==1.0.0",
+    "darkelf-native==1.2.0",
 ]
 keywords = [
     "browser",
@@ -48,6 +48,7 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: MacOS",
     "Topic :: Security",
     "Topic :: Internet :: WWW/HTTP :: Browsers",

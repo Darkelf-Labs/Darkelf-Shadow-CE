@@ -46,3 +46,9 @@ dist/
 # Editor metadata
 .idea/
 .vscode/
+
+*.zip
+/darkelf-native-*-backup/
+/shadow-*-backup/
+*.pem
+*.key

@@ -12,7 +12,7 @@ from darkelf_native import (
     NativeFilterEngine,
     CosmeticEngine,
     cache_needs_refresh,
-    compile_filterlists,
+    load_merged_cache,
     write_compiled_filter,
     download_filter_list,
 )
@@ -135,6 +135,10 @@ EASYLIST_REFRESH_EVERY = 24 * 60 * 60  # 24h
 # malicious or corrupted filter mirrors exhausting memory).
 MAX_LIST_BYTES = 16 * 1024 * 1024  # 16 MiB
 
+# Bounded exception for the built-in AdGuard tracking protection list.
+ADGUARD_TRACKING_URL = "https://filters.adtidy.org/extension/chromium/filters/3.txt"
+ADGUARD_TRACKING_MAX_BYTES = 32 * 1024 * 1024  # 32 MiB
+
 
 def _safe_host(u: str) -> str:
     try:
@@ -184,7 +188,8 @@ class NativeFilterRuntime:
                 parsed = urlparse(url)
                 if parsed.scheme not in ("http", "https") or self._is_private_host(parsed.hostname or ""):
                     return ""
-                text = download_filter_list(url, MAX_LIST_BYTES)
+                cap = ADGUARD_TRACKING_MAX_BYTES if url == ADGUARD_TRACKING_URL else MAX_LIST_BYTES
+                text = download_filter_list(url, cap)
                 write_compiled_filter(path, text)
                 return text
             except Exception as error:
@@ -216,38 +221,9 @@ class NativeFilterRuntime:
         fetched = time.perf_counter()
 
         stage(56, "Checking merged filter cache...")
-        # Bump this version when the subscription-merging algorithm changes.
-        digest = hashlib.sha256(b"darkelf-merge-v3-native\0")
-        for url in urls:
-            value = url.encode("utf-8")
-            digest.update(len(value).to_bytes(8, "big"))
-            digest.update(value)
-        for text in texts:
-            value = text.encode("utf-8")
-            digest.update(len(value).to_bytes(8, "big"))
-            digest.update(value)
-        signature = digest.hexdigest()
-        compiled = None
-        try:
-            with open(DARKELF_COMPILED_FILTER, "r", encoding="utf-8") as stream:
-                source_header = stream.readline().rstrip("\n")
-                payload_header = stream.readline().rstrip("\n")
-                payload = stream.read()
-            expected_payload = "! Darkelf payload SHA256: " + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-            if source_header == "! Darkelf source SHA256: " + signature and payload_header == expected_payload:
-                compiled = payload
-        except (OSError, UnicodeError):
-            pass
-
-        cache_hit = compiled is not None
+        compiled, cache_hit = load_merged_cache(DARKELF_COMPILED_FILTER, urls, texts)
         if not cache_hit:
-            stage(57, "Merging updated filter lists...")
-            compiled = compile_filterlists(texts)
-            payload_hash = hashlib.sha256(compiled.encode("utf-8")).hexdigest()
-            write_compiled_filter(
-                DARKELF_COMPILED_FILTER,
-                f"! Darkelf source SHA256: {signature}\n! Darkelf payload SHA256: {payload_hash}\n" + compiled,
-            )
+            stage(57, "Merged updated filter lists")
         merged = time.perf_counter()
         stage(59, "Compiling filter rules...")
         self._native_engine = NativeFilterEngine(compiled)
@@ -318,8 +294,7 @@ class NativeFilterRuntime:
             fp_host,
             req_type,
             request_path,
-            registrable_domain(req_host),
-            registrable_domain(fp_host),
+            (registrable_domain(req_host), registrable_domain(fp_host)),
         )
         return blocked
 

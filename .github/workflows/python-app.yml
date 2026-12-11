@@ -1,14 +1,12 @@
-# Install dependencies, lint, build, and publish to PyPI.
 name: Python application
 
 on:
   push:
     branches: [main]
-    tags:
-      - "v*"
-      - "native-v1.0.0"
   pull_request:
     branches: [main]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -19,76 +17,160 @@ env:
 jobs:
   lint-build:
     runs-on: ubuntu-24.04
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - name: Verify repository checkout
-        working-directory: ${{ github.workspace }}
-        run: |
-          pwd
-          git rev-parse HEAD
-          ls -la
-          test -f pyproject.toml
-      - name: Install build tools
-        working-directory: ${{ github.workspace }}
+
+      - name: Install validation tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ruff build
+          python -m pip install ruff build twine bandit
           python -m pip install --no-deps .
-      - name: Lint with Ruff
-        working-directory: ${{ github.workspace }}
+
+      - name: Validate package versions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          browser = tomllib.loads(
+              Path("pyproject.toml").read_text()
+          )["project"]
+
+          native = tomllib.loads(
+              Path("darkelf-native/pyproject.toml").read_text()
+          )["project"]
+
+          cargo = tomllib.loads(
+              Path("darkelf-native/Cargo.toml").read_text()
+          )["package"]
+
+          if native["version"] != cargo["version"]:
+              raise SystemExit("Native version mismatch")
+
+          dependency = f'darkelf-native=={native["version"]}'
+
+          if dependency not in browser["dependencies"]:
+              raise SystemExit("Native dependency mismatch")
+
+          if os.environ["EVENT_NAME"] == "release":
+              expected = f'v{browser["version"]}'
+              if os.environ["RELEASE_TAG"] != expected:
+                  raise SystemExit("Release tag mismatch")
+
+          print("Browser:", browser["version"])
+          print("Native:", native["version"])
+          PY
+
+      - name: Ruff validation
         run: |
           ruff check .
           ruff check --select S main.py shadow darkelf-native
-      - name: Build package
-        working-directory: ${{ github.workspace }}
-        run: python -m build
+
+      - name: Bandit security validation
+        run: |
+          python -m bandit -r shadow darkelf-native main.py \
+            --exclude darkelf-native/target,darkelf-native/wheelhouse
+
+      - name: Compile Python source
+        run: python -m compileall -q shadow main.py
+
+      - name: Build browser package
+        run: |
+          python -m build
+          python -m twine check dist/*
+
+      - name: Upload validated browser packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: darkelf-shadow-packages
+          path: dist/*
+          if-no-files-found: error
 
   native-build:
     name: Native Rust wheel (macOS ARM64)
     runs-on: macos-15
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: arm64
+
       - name: Set up Rust
         run: |
           rustup update stable
           rustup default stable
-          rustup component add rustfmt
+          rustup component add rustfmt clippy
           rustup target add aarch64-apple-darwin
-          rustc --version
-          cargo --version
+
       - name: Install native build tools
-        run: python -m pip install "maturin>=1.9,<2.0"
+        run: |
+          python -m pip install "maturin>=1.9,<2.0" twine
+
       - name: Validate Rust source
         working-directory: darkelf-native
         run: |
           cargo fmt --all -- --check
           cargo check --locked
+          cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+
       - name: Build native wheel
         working-directory: darkelf-native
         run: |
-          python -m maturin build --release --locked --interpreter python --target aarch64-apple-darwin --out wheelhouse
+          python -m maturin build \
+            --release \
+            --locked \
+            --interpreter python \
+            --target aarch64-apple-darwin \
+            --out wheelhouse
+
+          python -m twine check wheelhouse/*.whl
+
       - name: Test installed native wheel
         run: |
-          python -m pip install --no-deps darkelf-native/wheelhouse/*.whl
-          cp darkelf-native/smoke_test.py "$RUNNER_TEMP/darkelf_smoke_test.py"
+          python -m pip install --no-deps \
+            darkelf-native/wheelhouse/*.whl
+
+          export EXPECTED_NATIVE_VERSION=$(python -c \
+            'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
+
+          cp darkelf-native/smoke_test.py \
+            "$RUNNER_TEMP/darkelf_smoke_test.py"
+
           cd "$RUNNER_TEMP"
-          python -c 'import platform, darkelf_native; from importlib.metadata import version; assert platform.machine() == "arm64"; assert version("darkelf-native") == "1.0.0"; print(darkelf_native.__file__)'
+
+          python - <<'PY'
+          import os
+          import platform
+          import darkelf_native
+          from importlib.metadata import version
+
+          if platform.machine() != "arm64":
+              raise SystemExit("Incorrect architecture")
+
+          if version("darkelf-native") != os.environ["EXPECTED_NATIVE_VERSION"]:
+              raise SystemExit("Incorrect native version")
+
+          print(darkelf_native.__file__)
+          PY
+
           python darkelf_smoke_test.py
           python -O darkelf_smoke_test.py
-      - name: Upload native wheel for review
+
+      - name: Upload validated native wheel
         uses: actions/upload-artifact@v4
         with:
           name: darkelf-native-macos-arm64-cp314
@@ -98,44 +180,75 @@ jobs:
   publish-native:
     name: Publish native wheel to PyPI
     needs: [lint-build, native-build]
-    if: github.ref == 'refs/tags/native-v1.0.0'
+    if: github.event_name == 'release' && github.event.release.prerelease == false
     runs-on: ubuntu-24.04
+
     permissions:
       id-token: write
+
     environment:
       name: pypi-native
+
     steps:
-      - name: Download validated native wheel
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: darkelf-native-macos-arm64-cp314
           path: dist
-      - name: Publish native wheel to PyPI
+
+      - name: Publish native wheel
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   publish:
-    name: Publish to PyPI
-    needs: [lint-build, native-build]
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish browser to PyPI
+    needs: [lint-build, native-build, publish-native]
+    if: github.event_name == 'release' && github.event.release.prerelease == false
     runs-on: ubuntu-24.04
+
     permissions:
+      contents: read
       id-token: write
+
     environment:
       name: pypi
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - name: Build source and wheel
-        working-directory: ${{ github.workspace }}
+
+      - name: Verify published native dependency
         run: |
-          test -f pyproject.toml
-          python -m pip install --upgrade pip
-          python -m pip install build
-          python -m build
-      - name: Publish package to PyPI
+          VERSION=$(python -c \
+            'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
+
+          for attempt in 1 2 3 4 5 6; do
+            if python -m pip download \
+              --no-cache-dir \
+              --no-deps \
+              --only-binary=:all: \
+              --platform macosx_11_0_arm64 \
+              --python-version 314 \
+              --implementation cp \
+              --abi cp314 \
+              --dest /tmp/native-verification \
+              "darkelf-native==$VERSION"; then
+              exit 0
+            fi
+            sleep 20
+          done
+
+          exit 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: darkelf-shadow-packages
+          path: dist
+
+      - name: Publish browser package
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
