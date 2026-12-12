@@ -52,3 +52,15 @@ dist/
 /shadow-*-backup/
 *.pem
 *.key
+
+# Native build artifacts and migration backups
+*.dylib
+*.bak.*
+*-backup
+*-backup/
+
+# Native compiled artifacts and migration backups
+*.dylib
+*.bak.*
+*-backup
+*-backup/

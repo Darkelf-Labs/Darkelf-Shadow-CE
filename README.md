@@ -1,142 +1,165 @@
-# Darkelf Shadow CE 7.1.10
+# Darkelf Shadow CE 7.1.11
 
-**Privacy-focused browsing with hardened off-the-record sessions, native Rust filtering and a customized Chromium engine.**
+Privacy-focused browsing with a hybrid Rust, C++, Python and Chromium architecture.
 
-[Website](https://darkelfbrowser.com/) · [Downloads](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases) · [PyPI](https://pypi.org/project/darkelf-shadow/) · [Report an issue](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
+[Website](https://darkelfbrowser.com/) |
+[Downloads](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases) |
+[PyPI](https://pypi.org/project/darkelf-shadow/) |
+[Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## What's new in 7.1.10
+## What's new in 7.1.11
 
-- Mandatory Darkelf Native 1.2.0 stable engine, including native URL policies, Script Shield decisions, Sentinel state, cryptographic helpers and merged-cache management.
-- Native scriptlet, fingerprint and video script registries, Canvas policy and shared script registration plans.
-- Consolidated Python script adapters into `shadow/script_runtime.py`; retired three redundant modules.
-- Existing JavaScript algorithms and Qt integration retained; video script installation remains disabled by default.
-- Native macOS WebAuthn and custom QtWebEngine configuration retained.
+- Mandatory Darkelf Native 4.4.0 backend.
+- Expanded native Rust application and browser services.
+- Native browser state and tab management.
+- Native navigation and URL classification.
+- Native bookmark and download state management.
+- Native homepage generation and SVG icon geometry.
+- Native Inspector history and statistics processing.
+- Expanded MiniAI Sentinel state and threat classification.
+- Native cryptographic session and observation state management.
+- Native C++ Qt window and toolbar configuration bridges.
+- Consolidated native filtering and script registration services.
+- Reduced Python backend responsibilities while retaining Qt integration.
 
-Python remains responsible for Qt integration and application lifecycle; Chromium executes JavaScript. No new performance benchmark is claimed for this release.
+## Hybrid architecture
+
+| Language | Responsibilities |
+| --- | --- |
+| Rust | Network filtering, browser services, state management, security policies and processing |
+| C++ | Native Qt window and toolbar configuration |
+| Python | PySide6 integration, application orchestration and browser UI |
+| JavaScript | Chromium content scripts and browser-side protection |
+| HTML | Native homepage template |
+
+Rust filtering is mandatory. The C++ bridges support Python-based
+fallback configuration when compatible native bridge libraries are
+unavailable.
 
 ## Features
 
 - Hardened off-the-record browsing.
-- Network advertisement and tracker filtering, with cosmetic filtering.
-- Mandatory native Rust network and cosmetic filtering, without a Python fallback.
-- Darkelf Script Shield with Standard, Enhanced and Strict (network-only) modes.
-- Website-specific script permissions and independent global JavaScript controls.
+- Native network advertisement and tracker filtering.
+- Cosmetic content filtering.
+- Standard, Enhanced and Strict Script Shield modes.
+- Website-specific script permissions.
 - Canvas fingerprinting protection.
-- MiniAI Sentinel.
-- Native macOS WebAuthn/FIDO2, Touch ID and passkey integration in the custom macOS build.
+- MiniAI Sentinel security monitoring.
+- Native browser and tab state management.
+- Session-only bookmark management.
+- Native Inspector processing.
+- Native macOS WebAuthn, FIDO2 and passkey integration in the custom DMG.
+- Customized QtWebEngine and Chromium runtime.
+
+Cryptographic fingerprint and session-state features do not constitute
+post-quantum TLS or independently guarantee protection against
+man-in-the-middle attacks.
 
 ## Release configuration
 
-| Component | Version / configuration |
+| Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.1.10 |
-| Darkelf Native | 1.2.0 |
-| Native package minimum Python | 3.11 (compatible native build required) |
-| macOS release runtime | CPython 3.14 |
+| Darkelf Shadow CE | 7.1.11 |
+| Darkelf Native | 4.4.0 |
+| Release Python runtime | CPython 3.14 |
 | PySide6 / Qt | 6.12.1 |
 | Custom QtWebEngine | 6.140.0 |
 | Chromium | 140.0.7339.264 |
 | Nuitka | 4.1.3 |
-| Official macOS DMG | Apple Silicon ARM64 |
-| Official native wheel | CPython 3.14, macOS ARM64 |
+| Rust edition | 2024 |
+| Official macOS architecture | Apple Silicon ARM64 |
+| Application license | LGPL-3.0-only |
 
 ## Installation
 
-### macOS — Apple Silicon
+### macOS Apple Silicon
 
-Download the DMG and its SHA-256 checksum from [GitHub Releases](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases).
+Once published, download the official DMG and SHA-256 checksum from
+GitHub Releases.
 
-To verify the download, place both files in the same directory and run:
+Verify the download:
 
-```bash
-shasum -a 256 -c Darkelf-Shadow-7.1.10.dmg.sha256
-```
+    shasum -a 256 -c Darkelf-Shadow-7.1.11.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
-The official DMG is the distribution intended for the customized QtWebEngine runtime, native macOS passkeys and packaged media compatibility.
+The official DMG is the intended distribution for the custom
+QtWebEngine runtime, native macOS passkeys and packaged C++ bridges.
 
 ### Python package
 
-Once the browser and compatible native dependency are published to PyPI, install on Apple Silicon using CPython 3.14:
+After publication of both compatible packages:
 
-```bash
-pipx install darkelf-shadow==7.1.10 --python python3.14
-```
+    pipx install darkelf-shadow==7.1.11 --python python3.14
 
 Launch:
 
-```bash
-darkelf-shadow
-```
+    darkelf-shadow
 
-Darkelf Native 1.2.0 is required. Environments without a compatible native wheel must build the extension from source; there is no Python filtering fallback. Standard PySide6 installations do not include the custom DMG's QtWebEngine patches. The official DMG is the recommended distribution for macOS.
+The Python distribution requires darkelf-native 4.4.0.
+
+Standard PySide6 installations do not include the custom QtWebEngine
+patches distributed with the official DMG. Native C++ bridge
+availability depends on the installed distribution.
 
 ## Development
 
-```bash
-git clone https://github.com/Darkelf-Labs/Darkelf-Shadow-CE.git
-cd Darkelf-Shadow-CE
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install maturin
-```
+Clone the repository:
 
-Install Rust. The native source is included in the repository under `darkelf-native/`. With the browser virtual environment active, run:
+    git clone https://github.com/Darkelf-Labs/Darkelf-Shadow-CE.git
+    cd Darkelf-Shadow-CE
+    python3.14 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install --upgrade pip
+    python -m pip install maturin ruff build twine
 
-```bash
-cd darkelf-native
-cargo fmt --all -- --check
-cargo check --locked
-cargo test --locked
-maturin develop --release --locked
-python smoke_test.py
-```
+Build and validate the native Rust backend:
 
-If the source distribution does not include `Cargo.lock`, generate it with `cargo generate-lockfile` before running the locked commands.
+    cd darkelf-native
+    cargo fmt --all -- --check
+    cargo check --locked
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
+    maturin develop --release --locked
+    python smoke_test.py
+    python -O smoke_test.py
 
-Return to the browser repository root and install the browser:
+Install and validate the browser:
 
-```bash
-cd ..
-python -m pip install -e .
-python main.py
-```
+    cd ..
+    python -m pip install -e .
+    ruff check .
+    python -m compileall -q shadow
+    python main.py
 
-To build a distributable native wheel on Apple Silicon, run from the native source directory:
+The C++ bridge sources are located in darkelf-native/cpp/.
+They require a compatible Qt SDK and matching runtime libraries.
 
-```bash
-maturin build --release --locked \
-  --interpreter "$(command -v python)" \
-  --target aarch64-apple-darwin
-```
-
-The resulting Darkelf Native 1.2.0 wheel must match the target Python ABI and architecture.
-
-### Diagnostics
+## Diagnostics
 
 Enable filtering diagnostics:
 
-```bash
-DARKELF_DIAGNOSTICS=1 python main.py
-```
+    DARKELF_DIAGNOSTICS=1 python main.py
 
-Successful native initialization is indicated by the startup log message `Mandatory unified native runtime initialized`. A missing or incompatible native extension must be corrected before launching the browser.
+Successful mandatory native initialization is indicated by:
 
-For the installed macOS application, use `/Applications/Darkelf Shadow.app/Contents/MacOS/main` instead of `python main.py`.
+    Mandatory unified native runtime initialized
 
-## Privacy and compatibility
+When compatible C++ bridges are installed, successful activation
+is indicated by:
 
-Darkelf Shadow CE aims to reduce tracking and unwanted network requests while maintaining practical website compatibility. No browser can guarantee complete anonymity or protection against every tracking technique. Website functionality may vary depending on filter lists, script permissions and the underlying engine.
+    Native C++ window configured
+    Native C++ toolbar configured
 
-## License
+## Source and licensing
 
-Darkelf Shadow CE is distributed under the GNU Lesser General Public License v3. See [LICENSE](LICENSE) for the applicable terms and the repository's third-party notices and Qt source/relinking documentation for component-specific information.
+Darkelf Shadow CE and its original native extension are distributed
+under LGPL-3.0-only.
 
-## Project
+See LICENSE, QT_SOURCE.md and THIRD_PARTY_NOTICES.md for licensing,
+third-party components and corresponding-source information.
 
-Developed by **Dr. Kevin Moore — Darkelf Labs**.
+Third-party dependencies retain their respective licenses.
 
-- Website: https://darkelfbrowser.com/
-- Source: https://github.com/Darkelf-Labs/Darkelf-Shadow-CE
-- Native package: https://pypi.org/project/darkelf-native/
+No new performance benchmark or independent security certification
+is claimed for this release.

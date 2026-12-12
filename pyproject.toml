@@ -21,7 +21,7 @@ shadow = [
 [project]
 name = "darkelf-shadow"
 version = "7.1.11"
-description = "Darkelf Shadow — Privacy browser with mandatory native Rust filtering, hardened off-the-record browsing and MiniAI Sentinel"
+description = "Darkelf Shadow CE - Privacy-focused browser with a hybrid Rust, C++ and Python architecture"
 authors = [
     { name = "Dr. Kevin Moore" }
 ]

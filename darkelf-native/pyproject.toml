@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "darkelf-native"
 version = "4.4.0"
-description = "Rust-accelerated network filtering and token matching engine for Darkelf Shadow CE"
+description = "Native Rust browser backend, filtering engine and Qt integration for Darkelf Shadow CE"
 requires-python = ">=3.11"
 license = "LGPL-3.0-only"
 

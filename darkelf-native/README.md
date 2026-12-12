@@ -1,33 +1,106 @@
-# Darkelf Native 1.5.0
+# Darkelf Native 4.4.0
 
-Native Rust extension for Darkelf Shadow CE, with native SVG icon geometry and batched MiniAI URL indicator matching.
+Native Rust backend and C++ Qt integration sources for
+Darkelf Shadow CE 7.1.11.
 
 ## Architecture
 
-Rust handles subscription downloading, rule compilation, network and cosmetic matching, request policy, URL/domain classification, tracking-query filtering, merged-cache management, Script Shield policy, MiniAI matching, Sentinel counters, SHA3-512/HMAC and observation state. Version 1.2.0 adds native scriptlet generation, injection planning, Canvas policy, seven embedded fingerprint templates, video script storage and shared registration planning.
+Darkelf Native provides the mandatory native filtering engine
+and expanded browser backend services through PyO3.
 
-Python retains Qt integration, settings persistence, session orchestration and browser UI. Chromium executes JavaScript. The unified `shadow/script_runtime.py` replaces the retired scriptlets, anti_adblock and video_adblock Python adapters. Video installation remains disabled by default. PQ request fingerprint byte assembly, chain hashing and canvas-seed conversion are native in 1.5.0. Python retains header sorting/encoding, time buckets, random seed generation, per-tab state and session lifecycle. Browser fingerprint randomization and iframe harmonization remain unchanged.
+### Rust backend
 
-## Build on macOS ARM64
+- Network and cosmetic filtering.
+- Subscription downloading and cache management.
+- URL classification and navigation policies.
+- Tracking-query filtering.
+- Script Shield and script registration policies.
+- Browser state and tab management.
+- Bookmark and download state management.
+- Homepage generation and SVG icon geometry.
+- Inspector history, command history and statistics.
+- MiniAI Sentinel counters and threat classification.
+- Native anomaly windows and domain observation.
+- Cryptographic fingerprint and session-state processing.
+- Native Qt bridge loading and diagnostics.
 
-Activate the browser CPython 3.14 virtual environment and run from this crate directory:
+### C++ integration
 
-```bash
-cargo fmt --all -- --check
-cargo check --locked
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo audit
-maturin develop --release --locked
-python smoke_test.py
-python -O smoke_test.py
-maturin build --release --locked --target aarch64-apple-darwin --interpreter python --out target/wheels
-```
+The cpp directory contains:
 
-Keep Cargo.lock. Distribution: `darkelf-native`; import: `darkelf_native`. Include `--include-module=darkelf_native` in the Nuitka build. Preserve custom Qt, signing and notarization settings. Validate the installed wheel and packaged browser independently.
+- qt_toolbar_bridge.cpp
+- qt_window_bridge.cpp
 
-## Validation and license
+These bridges configure selected Qt toolbar and window properties.
 
-The icon, MiniAI and PQ Preview 1 changes passed local checks as reported by the maintainer. The 1.5.0 wheel and packaged browser require release validation. LGPL-3.0-only; see repository LICENSE and THIRD_PARTY_NOTICES.md. Dependencies retain their own licenses.
+The Rust bridge loader validates the compatible Qt runtime before
+invoking the native C++ operations.
 
-Native anomaly windows preserve the existing tracker and request thresholds.
+Python retains fallback configuration for these UI operations.
+The mandatory Rust filtering engine has no Python filtering fallback.
+
+### Python integration
+
+Python retains PySide6 integration, application orchestration,
+Qt callbacks, UI construction and selected filesystem and
+platform-specific operations.
+
+Chromium executes the browser-side JavaScript protection scripts.
+
+## Build requirements
+
+- CPython 3.14 for the official release wheel.
+- Rust stable with edition 2024 support.
+- Maturin.
+- Apple Silicon ARM64 for the official macOS release.
+- Compatible Qt SDK for optional C++ bridge compilation.
+
+## Build and validation
+
+Activate the browser virtual environment and run from this directory:
+
+    cargo fmt --all -- --check
+    cargo check --locked
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
+    cargo audit
+    maturin develop --release --locked
+    python smoke_test.py
+    python -O smoke_test.py
+
+Build the macOS ARM64 wheel:
+
+    maturin build --release --locked \
+      --target aarch64-apple-darwin \
+      --interpreter python \
+      --out target/wheels
+
+Verify the backend:
+
+    python -c 'import darkelf_native as n; print(n.browser_backend_info())'
+
+Expected:
+
+    ('4.4.0', 1, False)
+
+## Distribution
+
+Distribution name: darkelf-native
+
+Python import: darkelf_native
+
+The Rust wheel and C++ bridge libraries are separate build components.
+Building the Rust wheel alone does not compile or package the
+C++ Qt bridges.
+
+The official standalone browser build must stage compatible C++
+libraries, validate runtime linkage and complete signing and
+notarization.
+
+## License
+
+LGPL-3.0-only.
+
+See the repository LICENSE, QT_SOURCE.md and THIRD_PARTY_NOTICES.md.
+
+Dependencies retain their own licenses.

@@ -1,6 +1,6 @@
 # Darkelf Shadow CE — Third-Party Notices
 
-**Release:** 7.1.10
+**Release:** 7.1.11
 
 Darkelf Shadow CE is licensed under LGPL-3.0-only. Third-party components retain their own copyrights, licenses and attribution requirements.
 
@@ -24,11 +24,11 @@ CPython 3.14 (release build environment reported 3.14.10). Copyright © Python S
 
 ## Native Rust filtering engine
 
-Darkelf Native 1.2.0 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
+Darkelf Native 4.4.0 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
 
 ### Rust dependency inventory
 
-The following inventory is generated from the supplied 1.2.0 Cargo.lock. It includes platform-specific, transitive and build dependencies; not all are linked into the distributed wheel. The authoritative repository files are `darkelf-native/Cargo.lock` and `darkelf-native/Cargo.toml`. Verify against the actual release lockfile and preserve upstream license and NOTICE texts for distributed components.
+The following inventory was generated from the earlier 1.2.0 Cargo.lock and requires verification against the current 4.4.0 release lockfile. It includes platform-specific, transitive and build dependencies; not all are linked into the distributed wheel. The authoritative repository files are `darkelf-native/Cargo.lock` and `darkelf-native/Cargo.toml`. Verify against the actual release lockfile and preserve upstream license and NOTICE texts for distributed components.
 
 | Component | Version |
 | --- | --- |
@@ -217,3 +217,16 @@ Copyright © Darkelf Labs / Darkelf Shadow CE contributors. Third-party rights r
 
 - https://darkelfbrowser.com/
 - https://github.com/Darkelf-Labs/Darkelf-Shadow-CE
+
+
+## Native C++ Qt bridges
+
+Darkelf Shadow CE 7.1.11 includes original C++ Qt integration
+sources for window and toolbar configuration.
+
+Qt libraries and other third-party components retain their
+respective licenses.
+
+The final distributed dependency inventory and applicable
+license texts must be verified against the actual release
+artifacts and current Cargo.lock.

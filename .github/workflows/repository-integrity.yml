@@ -1,0 +1,138 @@
+name: Repository integrity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Validate repository integrity
+        run: |
+          python - <<'PY'
+          import re
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          browser = tomllib.loads(
+              Path("pyproject.toml").read_text()
+          )["project"]
+
+          native = tomllib.loads(
+              Path("darkelf-native/pyproject.toml").read_text()
+          )["project"]
+
+          cargo = tomllib.loads(
+              Path("darkelf-native/Cargo.toml").read_text()
+          )["package"]
+
+          lock = tomllib.loads(
+              Path("darkelf-native/Cargo.lock").read_text()
+          )
+
+          browser_version = browser["version"]
+          native_version = native["version"]
+
+          require(
+              native_version == cargo["version"],
+              "Native package version mismatch",
+          )
+
+          require(
+              any(
+                  p["name"] == "darkelf_native"
+                  and p["version"] == native_version
+                  for p in lock["package"]
+              ),
+              "Native Cargo.lock version mismatch",
+          )
+
+          require(
+              f"darkelf-native=={native_version}"
+              in browser["dependencies"],
+              "Browser native dependency mismatch",
+          )
+
+          require(
+              Path("README.md").read_text().startswith(
+                  f"# Darkelf Shadow CE {browser_version}"
+              ),
+              "Browser README version mismatch",
+          )
+
+          for filename in (
+              "darkelf-native/README.md",
+              "darkelf-native/RELEASE_NOTES.md",
+          ):
+              require(
+                  Path(filename).read_text().startswith(
+                      f"# Darkelf Native {native_version}"
+                  ),
+                  f"Native documentation mismatch: {filename}",
+              )
+
+          require(
+              f'Version {browser_version}'
+              in Path("shadow/settings_pages.py").read_text(),
+              "Settings version mismatch",
+          )
+
+          required = [
+              "darkelf-native/cpp/qt_toolbar_bridge.cpp",
+              "darkelf-native/cpp/qt_window_bridge.cpp",
+              "darkelf-native/src/qt_shim.rs",
+              "darkelf-native/src/browser_backend.rs",
+              "darkelf-native/src/homepage.html",
+              "shadow/native_toolbar.py",
+              "shadow/native_window.py",
+              "shadow/filter_runtime.py",
+          ]
+
+          for filename in required:
+              require(
+                  Path(filename).is_file(),
+                  f"Missing source: {filename}",
+              )
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z"]
+          ).decode().split("\0")
+
+          unwanted = [
+              filename for filename in tracked
+              if re.search(
+                  r"\.bak(?:\.|$)|\.pyc$|\.dylib$|"
+                  r"\.DS_Store$|\.zip$",
+                  filename,
+                  re.IGNORECASE,
+              )
+          ]
+
+          require(
+              not unwanted,
+              f"Unwanted tracked artifacts: {unwanted}",
+          )
+
+          print("Browser:", browser_version)
+          print("Native:", native_version)
+          print("Repository integrity checks passed.")
+          PY

@@ -2,7 +2,7 @@
 name = "darkelf_native"
 version = "4.4.0"
 edition = "2024"
-description = "Native network filtering and token matching for Darkelf Shadow CE"
+description = "Native Rust browser services, filtering and Qt integration for Darkelf Shadow CE"
 
 [lib]
 name = "darkelf_native"
