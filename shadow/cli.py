@@ -4,6 +4,7 @@ import plistlib
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
+from darkelf_native import startup_accept_language, startup_url, startup_web_settings
 from shadow.utils import apply_chromium_flags
 
 
@@ -55,7 +56,6 @@ def main():
     apply_chromium_flags()
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QPalette, QColor
-    from PySide6.QtCore import QUrl
     from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings, QWebEngineScript
     from shadow.filter_runtime import NativeFilterRuntime, EASYLIST_URLS
     from shadow.miniai import DarkelfMiniAISentinel
@@ -139,19 +139,13 @@ def main():
     profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
 
     # Force English for server-side content negotiation
-    profile.setHttpAcceptLanguage("en-US,en;q=0.9")
+    profile.setHttpAcceptLanguage(startup_accept_language())
     # -----------------------------
     # SETTINGS
     # -----------------------------
     settings = profile.settings()
-    settings.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
-    settings.setAttribute(QWebEngineSettings.PluginsEnabled, False)
-    settings.setAttribute(QWebEngineSettings.HyperlinkAuditingEnabled, False)
-    settings.setAttribute(QWebEngineSettings.JavascriptCanOpenWindows, False)
-    settings.setAttribute(QWebEngineSettings.JavascriptCanAccessClipboard, False)
-    settings.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, False)
-    settings.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, False)
-    settings.setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
+    for name, enabled in startup_web_settings():
+        settings.setAttribute(getattr(QWebEngineSettings.WebAttribute, name), enabled)
 
     # -----------------------------
     # GLOBAL SCRIPT INJECTION
@@ -198,10 +192,10 @@ def main():
 
     # Handle URLs passed on initial launch
 
-    for arg in sys.argv[1:]:
-        if arg.startswith(("http://", "https://")):
-            browser.open_url(QUrl(arg))
-            break
+    url = startup_url(sys.argv[1:])
+    if url is not None:
+        browser.addr.setText(url)
+        browser.on_url_entered()
 
     # -----------------------------
     # SHOW WINDOW

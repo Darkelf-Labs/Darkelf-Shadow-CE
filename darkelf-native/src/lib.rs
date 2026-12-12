@@ -1,3 +1,26 @@
+mod anomaly;
+mod application_core;
+mod browser_backend;
+mod browser_services;
+mod browser_state;
+mod browser_storage;
+mod browser_utils;
+mod homepage;
+mod inspector_state;
+mod navigation;
+mod network_gate;
+mod qt_bridge;
+mod qt_cpp_bridge;
+mod qt_diagnostics;
+mod qt_event_loop;
+mod qt_probe;
+#[cfg(target_os = "macos")]
+mod qt_shim;
+mod qt_toolbar_bridge;
+mod qt_widget_bridge;
+mod qt_window_bridge;
+mod service_state;
+mod tab_state;
 use pyo3::prelude::*;
 mod anti_adblock;
 mod cache;
@@ -10,6 +33,7 @@ mod download;
 mod engine;
 mod filterlists;
 mod fingerprint;
+mod icons;
 mod index;
 mod interceptor_policy;
 mod lifecycle;
@@ -30,6 +54,8 @@ mod url_policy;
 mod video_adblock;
 #[pymodule]
 fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<service_state::NativeBookmarks>()?;
+    m.add_class::<service_state::NativeDownloadState>()?;
     m.add_class::<matcher::TokenMatcher>()?;
     m.add_class::<engine::NativeFilterEngine>()?;
     m.add_class::<cosmetic::CosmeticEngine>()?;
@@ -43,6 +69,11 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(supplemental::supplemental_match, m)?)?;
     m.add_function(wrap_pyfunction!(compatibility::compatibility_bypass, m)?)?;
     m.add_function(wrap_pyfunction!(download::download_filter_list, m)?)?;
+    m.add_function(wrap_pyfunction!(download::filter_site_key, m)?)?;
+    m.add_function(wrap_pyfunction!(download::subscription_cache_name, m)?)?;
+    m.add_function(wrap_pyfunction!(download::subscription_fetch_cached, m)?)?;
+    m.add_function(wrap_pyfunction!(download::subscription_fetch_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(download::subscription_unique_urls, m)?)?;
     m.add_function(wrap_pyfunction!(request_policy::request_policy, m)?)?;
     m.add_function(wrap_pyfunction!(url_policy::is_domain, m)?)?;
     m.add_function(wrap_pyfunction!(url_policy::local_host_allowed, m)?)?;
@@ -53,6 +84,9 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(miniai::sentinel_token_present, m)?)?;
     m.add_function(wrap_pyfunction!(miniai::sentinel_regex_hits, m)?)?;
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_sha3_512, m)?)?;
+    m.add_function(wrap_pyfunction!(darkelf_pq::pq_fingerprint_native, m)?)?;
+    m.add_function(wrap_pyfunction!(darkelf_pq::pq_chain_native, m)?)?;
+    m.add_function(wrap_pyfunction!(darkelf_pq::pq_canvas_seed_native, m)?)?;
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_derive, m)?)?;
     m.add_function(wrap_pyfunction!(
         interceptor_policy::interceptor_captcha_allowed,
@@ -68,6 +102,7 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_class::<sentinel_state::NativeSentinelState>()?;
     m.add_class::<pq_session::NativePQSession>()?;
+    m.add_class::<pq_session::NativePQTabs>()?;
     m.add_function(wrap_pyfunction!(merge_cache::load_merged_cache, m)?)?;
     m.add_function(wrap_pyfunction!(scriptlets::scriptlet_domains, m)?)?;
     m.add_function(wrap_pyfunction!(scriptlets::build_scriptlet, m)?)?;
@@ -87,5 +122,95 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(video_adblock::video_adblock_script, m)?)?;
     m.add_function(wrap_pyfunction!(video_adblock::video_adblock_name, m)?)?;
     m.add_function(wrap_pyfunction!(script_runtime::native_script_plan, m)?)?;
+    m.add_function(wrap_pyfunction!(icons::native_icon_svg, m)?)?;
+    m.add_function(wrap_pyfunction!(miniai::sentinel_passive_hits, m)?)?;
+    m.add_function(wrap_pyfunction!(miniai::sentinel_intrusion_hits, m)?)?;
+    m.add_class::<anomaly::NativeAnomalyWindows>()?;
+    m.add_function(wrap_pyfunction!(
+        network_gate::interceptor_scheme_action,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        network_gate::interceptor_tracking_keys,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_services::download_progress_percent,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_services::bookmark_display_path,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_services::bookmark_display_fallback,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(browser_services::bookmark_can_add, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_services::bookmark_keep_indices,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_services::download_compose_filename,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(browser_utils::download_filename_parts, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_storage::profile_website_stores,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(browser_backend::browser_backend_info, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        browser_backend::browser_backend_capabilities,
+        m
+    )?)?;
+    m.add_class::<browser_state::NativeBrowserState>()?;
+    m.add_class::<tab_state::NativeTabState>()?;
+    m.add_function(wrap_pyfunction!(tab_state::tab_cycle_index, m)?)?;
+    m.add_function(wrap_pyfunction!(tab_state::tab_close_index, m)?)?;
+    m.add_function(wrap_pyfunction!(qt_bridge::dispatch_navigation, m)?)?;
+    m.add_function(wrap_pyfunction!(qt_probe::qt_runtime_version, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        qt_diagnostics::qt_runtime_compatibility,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(qt_event_loop::qt_dispatch_once, m)?)?;
+    m.add_function(wrap_pyfunction!(qt_cpp_bridge::qt_cpp_runtime_version, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        qt_widget_bridge::qt_widget_bridge_probe,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        qt_toolbar_bridge::qt_toolbar_configure,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(application_core::startup_url, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        application_core::chromium_startup_flags,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(application_core::startup_web_settings, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        application_core::startup_accept_language,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(qt_window_bridge::qt_window_configure, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        network_gate::interceptor_resource_types,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        network_gate::interceptor_locale_region,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(homepage::homepage_template, m)?)?;
+    m.add_function(wrap_pyfunction!(homepage::homepage_render, m)?)?;
+    m.add_function(wrap_pyfunction!(navigation::navigation_target, m)?)?;
+    m.add_class::<inspector_state::NativeInspectorHistory>()?;
+    m.add_class::<inspector_state::NativeCommandHistory>()?;
+    m.add_function(wrap_pyfunction!(inspector_state::inspector_log_line, m)?)?;
+    m.add_function(wrap_pyfunction!(inspector_state::inspector_short_chain, m)?)?;
+    m.add_class::<inspector_state::NativeNetworkCounts>()?;
     Ok(())
 }

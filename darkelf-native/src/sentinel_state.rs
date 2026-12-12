@@ -1,6 +1,32 @@
 use pyo3::prelude::*;
 use std::collections::VecDeque;
 
+#[derive(Clone)]
+struct SecurityEvent {
+    url: String,
+    timestamp: f64,
+    datetime: String,
+    threats: Vec<String>,
+    risk: String,
+    upgrade: Option<String>,
+}
+
+impl SecurityEvent {
+    fn as_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        use pyo3::types::PyDictMethods;
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("url", &self.url)?;
+        d.set_item("timestamp", self.timestamp)?;
+        d.set_item("datetime", &self.datetime)?;
+        d.set_item("threats", &self.threats)?;
+        d.set_item("risk_level", &self.risk)?;
+        if let Some(upgrade) = &self.upgrade {
+            d.set_item("upgrade_to", upgrade)?;
+        }
+        Ok(d)
+    }
+}
+
 #[pyclass]
 #[derive(Default)]
 pub struct NativeSentinelState {
@@ -27,6 +53,8 @@ pub struct NativeSentinelState {
     #[pyo3(get, set)]
     panic_triggered_at: Option<f64>,
     critical_events: VecDeque<f64>,
+    events: VecDeque<SecurityEvent>,
+    domains: std::collections::HashMap<String, u64>,
 }
 
 #[pymethods]
@@ -60,8 +88,374 @@ impl NativeSentinelState {
         (engaged, count >= panic)
     }
 
+    fn request_block_mode(&self) -> u8 {
+        if self.panic_mode_active {
+            2
+        } else if self.lockdown_active {
+            1
+        } else {
+            0
+        }
+    }
+
+    fn engage_panic(&mut self, now: f64) -> bool {
+        if self.panic_mode_active {
+            return false;
+        }
+        self.panic_mode_active = true;
+        self.lockdown_active = true;
+        self.panic_triggered_at = Some(now);
+        true
+    }
+
+    fn reset_lockdown_state(&mut self, authorized: bool) -> bool {
+        if !authorized {
+            return false;
+        }
+        self.lockdown_active = false;
+        self.lockdown_triggered_at = None;
+        true
+    }
+
+    fn reset_panic_state(&mut self, authorized: bool) -> bool {
+        if !authorized {
+            return false;
+        }
+        self.lockdown_active = false;
+        self.panic_mode_active = false;
+        self.lockdown_triggered_at = None;
+        self.panic_triggered_at = None;
+        self.critical_events.clear();
+        true
+    }
+
+    fn expire_security_state(&mut self, now: f64) -> (bool, bool) {
+        let lockdown = self.lockdown_active
+            && self
+                .lockdown_triggered_at
+                .is_some_and(|t| t != 0.0 && now - t > 300.0);
+        if lockdown {
+            self.lockdown_active = false;
+            self.lockdown_triggered_at = None;
+            self.critical_events.clear();
+        }
+        let panic = self.panic_mode_active
+            && self
+                .panic_triggered_at
+                .is_some_and(|t| t != 0.0 && now - t > 300.0);
+        if panic {
+            self.reset_panic_state(true);
+        }
+        (lockdown, panic)
+    }
+
     fn clear_critical(&mut self) {
         self.critical_events.clear();
+    }
+
+    #[pyo3(signature = (url, timestamp, datetime, threats, risk, upgrade=None))]
+    fn record_event(
+        &mut self,
+        url: String,
+        timestamp: f64,
+        datetime: String,
+        threats: Vec<String>,
+        risk: String,
+        upgrade: Option<String>,
+    ) {
+        if self.events.len() == 500 {
+            self.events.pop_front();
+        }
+        self.events.push_back(SecurityEvent {
+            url,
+            timestamp,
+            datetime,
+            threats,
+            risk,
+            upgrade,
+        });
+    }
+
+    fn statistics<'py>(
+        &self,
+        py: Python<'py>,
+        uptime: f64,
+        threshold: u64,
+        fingerprint_apis: &Bound<'py, pyo3::types::PyDict>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        use pyo3::types::{PyDict, PyDictMethods};
+        let result = PyDict::new(py);
+        let lockdown = PyDict::new(py);
+        lockdown.set_item("active", self.lockdown_active)?;
+        lockdown.set_item("threshold", threshold)?;
+        lockdown.set_item("triggered_at", self.lockdown_triggered_at)?;
+        let threats = PyDict::new(py);
+        threats.set_item("trackers", self.tracker_hits)?;
+        threats.set_item("suspicious", self.suspicious_hits)?;
+        threats.set_item("malware", self.malware_hits)?;
+        threats.set_item("exploits", self.exploit_attempts)?;
+        threats.set_item("intrusions", self.intrusion_attempts)?;
+        threats.set_item("fingerprinting", self.fingerprint_attempts)?;
+        threats.set_item("http_blocks", self.http_blocks_attempts)?;
+        let panic = PyDict::new(py);
+        panic.set_item("active", self.panic_mode_active)?;
+        panic.set_item("triggered_at", self.panic_triggered_at)?;
+        result.set_item("uptime_seconds", uptime)?;
+        result.set_item("total_events", self.event_count())?;
+        result.set_item("unique_domains", self.unique_domain_count())?;
+        result.set_item("threat_score", self.threat_score())?;
+        result.set_item("lockdown", lockdown)?;
+        result.set_item("threats", threats)?;
+        result.set_item("fingerprinting_apis", fingerprint_apis.copy()?)?;
+        result.set_item("recent_threats", self.recent_threats(py)?)?;
+        result.set_item("panic", panic)?;
+        Ok(result)
+    }
+
+    fn event_count(&self) -> usize {
+        self.events.len()
+    }
+
+    fn clear_events(&mut self) {
+        self.events.clear();
+    }
+
+    fn event_snapshot<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Vec<Bound<'py, pyo3::types::PyDict>>> {
+        self.events.iter().map(|event| event.as_dict(py)).collect()
+    }
+
+    fn recent_threats<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Vec<Bound<'py, pyo3::types::PyDict>>> {
+        self.events
+            .iter()
+            .skip(self.events.len().saturating_sub(10))
+            .filter(|event| matches!(event.risk.as_str(), "high" | "critical"))
+            .map(|event| event.as_dict(py))
+            .collect()
+    }
+
+    fn event_urls(&self) -> Vec<String> {
+        self.events.iter().map(|event| event.url.clone()).collect()
+    }
+
+    fn domain_report<'py>(
+        &self,
+        py: Python<'py>,
+        domains: Vec<String>,
+    ) -> PyResult<Vec<(String, Bound<'py, pyo3::types::PyDict>)>> {
+        use pyo3::types::PyDictMethods;
+        if domains.len() != self.events.len() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "domain count mismatch",
+            ));
+        }
+        let mut rows: Vec<(String, [u64; 5], usize)> = Vec::new();
+        let mut index = std::collections::HashMap::new();
+        for (domain, event) in domains.into_iter().zip(&self.events) {
+            let i = *index.entry(domain.clone()).or_insert_with(|| {
+                rows.push((domain, [0; 5], 0));
+                rows.len() - 1
+            });
+            let (_, counts, risk) = &mut rows[i];
+            for threat in &event.threats {
+                let category = if threat.contains("TRACKER") {
+                    Some(0)
+                } else if threat.contains("FINGERPRINT") {
+                    Some(1)
+                } else if threat.contains("MALWARE") || threat.contains("EXPLOIT") {
+                    Some(2)
+                } else if threat.contains("INTRUSION") || threat.contains("TOOL") {
+                    Some(3)
+                } else if threat.contains("HTTP_AUTO_UPGRADE") {
+                    Some(4)
+                } else {
+                    None
+                };
+                if let Some(j) = category {
+                    counts[j] += 1;
+                }
+            }
+            *risk = (*risk).max(match event.risk.as_str() {
+                "critical" => 3,
+                "high" => 2,
+                "medium" => 1,
+                _ => 0,
+            });
+        }
+        rows.sort_by_key(|row| std::cmp::Reverse(row.1.iter().sum::<u64>()));
+        rows.into_iter()
+            .map(|(domain, counts, risk)| {
+                let d = pyo3::types::PyDict::new(py);
+                for (key, count) in [
+                    "trackers",
+                    "fingerprinting",
+                    "malware",
+                    "intrusions",
+                    "http_blocks",
+                ]
+                .into_iter()
+                .zip(counts)
+                {
+                    d.set_item(key, count)?;
+                }
+                d.set_item("risk_level", ["low", "medium", "high", "critical"][risk])?;
+                Ok((domain, d))
+            })
+            .collect()
+    }
+
+    fn observe_domain(&mut self, domain: &str) -> bool {
+        if domain.is_empty() {
+            return false;
+        }
+        let count = self.domains.entry(domain.to_owned()).or_default();
+        let seen = *count > 0;
+        *count = count.saturating_add(1);
+        seen
+    }
+
+    fn unique_domain_count(&self) -> usize {
+        self.domains.len()
+    }
+
+    fn classify_intrusion(
+        &mut self,
+        matches: Vec<(String, String)>,
+        tools: Vec<String>,
+        regex_hits: Vec<String>,
+        domain: &str,
+        bad_domains: Vec<String>,
+        tlds: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let mut threats = Vec::new();
+        let mut risk = "low".to_owned();
+        for (key, pat) in matches {
+            self.intrusion_attempts += 1;
+            threats.push(format!("INTRUSION:{}:{pat}", key.to_uppercase()));
+            if self.intrusion_attempts >= 3 {
+                risk = "critical".into();
+                self.intrusion_attempts = 0;
+            }
+            if matches!(
+                key.as_str(),
+                "sql_injection" | "path_traversal" | "command_injection" | "exfil"
+            ) {
+                risk = "critical".into();
+            } else if matches!(key.as_str(), "xss" | "phishing" | "malware" | "exploit")
+                && risk == "low"
+            {
+                risk = "high".into();
+            }
+        }
+        for tool in tools {
+            self.intrusion_attempts += 1;
+            threats.push(format!("TOOL:{}", tool.to_uppercase()));
+            risk = "critical".into();
+        }
+        for hit in regex_hits {
+            threats.push(format!("INTRUSION-REGEX:{hit}"));
+            if hit == "critical" || risk == "low" {
+                risk = hit;
+            }
+        }
+        if !domain.is_empty() {
+            for bad in bad_domains {
+                if domain == bad || domain.ends_with(&format!(".{bad}")) {
+                    threats.push(format!("HIGH_RISK_DOMAIN:{bad}"));
+                    if risk == "low" {
+                        risk = "medium".into();
+                    }
+                }
+            }
+            if tlds.iter().any(|tld| domain.ends_with(tld)) {
+                threats.push("HIGH_RISK_TLD".into());
+                if risk == "low" {
+                    risk = "medium".into();
+                }
+            }
+        }
+        (threats, risk)
+    }
+
+    fn classify_passive(
+        &mut self,
+        flags: (bool, bool, bool, bool),
+        fingerprints: Vec<String>,
+        tracker_burst: usize,
+        mut risk: String,
+    ) -> (Vec<String>, String) {
+        let (malware, exploit, phishing, tracker) = flags;
+        let mut threats = Vec::new();
+        if malware {
+            self.malware_hits += 1;
+            threats.push("MALWARE".into());
+            risk = "critical".into();
+        }
+        if exploit {
+            self.exploit_attempts += 1;
+            threats.push("EXPLOIT".into());
+            risk = "critical".into();
+        }
+        if phishing {
+            self.suspicious_hits += 1;
+            threats.push("PHISHING".into());
+            if matches!(risk.as_str(), "low" | "medium") {
+                risk = "high".into();
+            }
+        }
+        if tracker {
+            self.tracker_hits += 1;
+            if tracker_burst > 25 {
+                threats.push("TRACKER_STORM".into());
+                risk = "high".into();
+            }
+            threats.push("TRACKER".into());
+            if risk == "low" {
+                risk = "medium".into();
+            }
+        }
+        for key in fingerprints {
+            self.fingerprint_attempts += 1;
+            threats.push(format!("FINGERPRINT:{key}"));
+            if risk == "low" {
+                risk = "medium".into();
+            }
+        }
+        (threats, risk)
+    }
+
+    fn classify_anomaly(
+        &self,
+        counts: (usize, usize),
+        thresholds: (usize, usize),
+        exempt: bool,
+        mut risk: String,
+    ) -> (Vec<String>, String) {
+        let (requests, redirects) = counts;
+        let (burst, flood) = thresholds;
+        let mut threats = Vec::new();
+        if requests > burst && !exempt {
+            threats.push("ANOMALY:burst".into());
+            if matches!(risk.as_str(), "low" | "medium") {
+                risk = "high".into();
+            }
+        }
+        if requests > flood && !exempt {
+            threats.push("ANOMALY:REQUEST_FLOOD".into());
+            risk = "critical".into();
+        }
+        if redirects > 7 {
+            threats.push("ANOMALY:redirect_loop".into());
+            if matches!(risk.as_str(), "low" | "medium") {
+                risk = "high".into();
+            }
+        }
+        (threats, risk)
     }
 
     fn threat_score(&self) -> u64 {

@@ -86,3 +86,192 @@ pub fn download_filter_list(py: Python<'_>, url: String, cap: usize) -> PyResult
     py.detach(move || fetch(&url, cap))
         .map_err(PyValueError::new_err)
 }
+
+#[pyfunction]
+pub fn subscription_cache_name(url: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest(url.as_bytes()));
+    format!("{}.txt", &digest[..16])
+}
+
+#[pyfunction]
+pub fn subscription_unique_urls(urls: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    urls.into_iter()
+        .filter(|url| seen.insert(url.clone()))
+        .collect()
+}
+
+// Match Python's UTF-8 errors="ignore" cache decoding and universal newlines.
+fn decode_cache(mut bytes: &[u8]) -> String {
+    let mut result = String::new();
+    loop {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => {
+                result.push_str(text);
+                break;
+            }
+            Err(error) => {
+                let valid = error.valid_up_to();
+                if let Ok(text) = std::str::from_utf8(&bytes[..valid]) {
+                    result.push_str(text);
+                }
+                match error.error_len() {
+                    Some(size) => bytes = &bytes[valid + size..],
+                    None => break,
+                }
+            }
+        }
+    }
+    result.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+#[pyfunction]
+pub fn subscription_fetch_cached(
+    py: Python<'_>,
+    url: String,
+    path: String,
+    refresh: bool,
+    allowed: bool,
+    cap: usize,
+) -> PyResult<(String, Option<String>)> {
+    py.detach(move || fetch_cached(&url, &path, refresh, allowed, cap))
+}
+
+fn fetch_cached(
+    url: &str,
+    path: &str,
+    refresh: bool,
+    allowed: bool,
+    cap: usize,
+) -> PyResult<(String, Option<String>)> {
+    let mut warning = None;
+    if refresh {
+        if !allowed {
+            return Ok((String::new(), None));
+        }
+        match fetch(url, cap) {
+            Ok(text) => match crate::cache::write_compiled_filter(path, &text) {
+                Ok(()) => return Ok((text, None)),
+                Err(error) => warning = Some(error.to_string()),
+            },
+            Err(error) => warning = Some(error),
+        }
+    }
+    if std::path::Path::new(path).exists() {
+        let bytes = std::fs::read(path)?;
+        Ok((decode_cache(&bytes), warning))
+    } else {
+        Ok((String::new(), warning))
+    }
+}
+
+// Darkelf site-boundary policy v1 (independently researched 2026-10-01).
+// This is a curated filter-classification policy, NOT a complete worldwide
+// public suffix list. No PSL data is embedded, downloaded, or parsed here.
+// Unknown namespaces retain the complete hostname; that can cause additional
+// third-party blocking between related subdomains. Missing private hosting
+// boundaries under a supported suffix can still group unrelated tenants.
+// Do not use this policy for cookies, certificate validation, or access control.
+// Extend only after checking registry/provider documentation, including any
+// nested registration or tenant boundaries. Keep provenance beside each group.
+// Registries that document ordinary registrations directly below these roots:
+// https://www.verisign.com/domain-names/ (.com/.net)
+// https://pir.org/our-domains/org-domain/
+// https://www.registry.google/domains/dev/
+// https://www.registry.google/domains/app/
+// Registry namespaces and independently documented shared hosting boundaries.
+// Longest matching boundary wins; tuples avoid parsing any external list.
+#[pyfunction]
+pub fn filter_site_key(host: &str) -> String {
+    if host.is_empty() {
+        return String::new();
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.contains(&"") {
+        return host.to_owned();
+    }
+    let count = labels.len();
+    if count >= 2 {
+        let suffix = labels[count - 2..].join(".");
+        if matches!(
+            suffix.as_str(),
+            "co.uk"
+                | "org.uk"
+                | "me.uk"
+                | "ltd.uk"
+                | "net.uk"
+                | "plc.uk"
+                | "com.au"
+                | "net.au"
+                | "org.au"
+                | "id.au"
+                | "asn.au"
+                | "ac.nz"
+                | "co.nz"
+                | "geek.nz"
+                | "gen.nz"
+                | "kiwi.nz"
+                | "maori.nz"
+                | "net.nz"
+                | "org.nz"
+                | "school.nz"
+                | "com.vn"
+                | "net.vn"
+                | "biz.vn"
+                | "ai.vn"
+                | "edu.vn"
+                | "gov.vn"
+                | "org.vn"
+                | "ac.vn"
+                | "health.vn"
+                | "int.vn"
+                | "github.io"
+                | "pages.dev"
+                | "vercel.app"
+                | "netlify.app"
+        ) {
+            return labels[count.saturating_sub(3)..].join(".");
+        }
+    }
+    if matches!(labels[count - 1], "com" | "net" | "org" | "dev" | "app") {
+        return labels[count.saturating_sub(2)..].join(".");
+    }
+    host.to_owned()
+}
+
+// Keep Python URL preflight intact; run only approved plans on native workers.
+type SubscriptionPlan = (String, String, bool, bool, usize);
+type SubscriptionResult = (String, Option<String>);
+
+#[pyfunction]
+pub fn subscription_fetch_batch(
+    py: Python<'_>,
+    plans: Vec<SubscriptionPlan>,
+) -> PyResult<Vec<SubscriptionResult>> {
+    py.detach(move || {
+        let mut results = Vec::with_capacity(plans.len());
+        for chunk in plans.chunks(4) {
+            let batch = std::thread::scope(|scope| {
+                let handles: Vec<_> = chunk
+                    .iter()
+                    .map(|(url, path, refresh, allowed, cap)| {
+                        scope.spawn(move || fetch_cached(url, path, *refresh, *allowed, *cap))
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| {
+                        handle.join().map_err(|_| {
+                            pyo3::exceptions::PyRuntimeError::new_err(
+                                "Subscription worker panicked",
+                            )
+                        })?
+                    })
+                    .collect::<PyResult<Vec<_>>>()
+            })?;
+            results.extend(batch);
+        }
+        Ok(results)
+    })
+}

@@ -374,8 +374,9 @@ class BrowserUIMixin:
     def _make_toolbar(self):
 
         tb = QToolBar()
-        tb.setMovable(False)
-        tb.setIconSize(QSize(24, 24))
+        from .native_toolbar import configure_toolbar
+
+        configure_toolbar(tb)
 
         self.menu_btn = QToolButton()
 
@@ -616,7 +617,7 @@ class BrowserUIMixin:
 
         self.bookmark_btn.setFixedSize(36, 36)
 
-        self.bookmark_btn.setStyleSheet("""
+        toolbar_button_style = """
         QToolButton {
             background: transparent;
             border: none;
@@ -630,7 +631,14 @@ class BrowserUIMixin:
         QToolButton:pressed {
             background: rgba(255,255,255,.15);
         }
-        """)
+        """
+
+        self.bookmark_btn.setStyleSheet(toolbar_button_style)
+        for action in (self.back_action, self.fwd_action, self.reload_action):
+            button = tb.widgetForAction(action)
+            if isinstance(button, QToolButton):
+                button.setAutoRaise(True)
+                button.setStyleSheet(toolbar_button_style)
 
         self.bookmark_btn.clicked.connect(self.bookmark_current_page)
 
@@ -824,9 +832,7 @@ class BrowserUIMixin:
         # Update bookmark toolbar icon
         if hasattr(self, "bookmark_btn"):
             browser = self.current_view()
-            bookmarked = browser is not None and any(
-                bm["url"] == browser.url().toString() for bm in getattr(self, "bookmarks", [])
-            )
+            bookmarked = browser is not None and self._bookmarks.contains(browser.url().toString())
 
             self.bookmark_btn.setIcon(make_bookmark_filled_icon(c, 20) if bookmarked else make_bookmark_icon(c, 20))
 
@@ -1017,8 +1023,6 @@ class BrowserUIMixin:
 
     def bookmark_current_page(self):
 
-        if not hasattr(self, "bookmarks"):
-            self.bookmarks = []
 
         browser = self.current_view()
 
@@ -1031,24 +1035,12 @@ class BrowserUIMixin:
         if not url:
             return
 
-        # Already bookmarked
-        for bm in self.bookmarks:
-            if bm["url"] == url:
-                self.bookmark_btn.setIcon(make_bookmark_filled_icon(self.accent_color, 20))
+        if not self._bookmarks.add(title, url):
+            self.bookmark_btn.setIcon(make_bookmark_filled_icon(self.accent_color, 20))
+            self.bookmark_btn.setToolTip("Already bookmarked")
+            return
 
-                self.bookmark_btn.setToolTip("Already bookmarked")
-
-                return
-
-        # Add bookmark
-        self.bookmarks.insert(
-            0,
-            {
-                "title": title,
-                "url": url,
-                "icon": browser.icon(),
-            },
-        )
+        self._bookmark_icons[url] = browser.icon()
 
         self.update_bookmark_icon()
 
@@ -1082,7 +1074,7 @@ class BrowserUIMixin:
 
         url = browser.url().toString()
 
-        bookmarked = any(bm["url"] == url for bm in getattr(self, "bookmarks", []))
+        bookmarked = self._bookmarks.contains(url)
 
         if bookmarked:
             self.bookmark_btn.setIcon(make_bookmark_filled_icon(self.accent_color, 20))

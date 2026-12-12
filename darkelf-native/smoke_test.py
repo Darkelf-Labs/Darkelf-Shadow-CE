@@ -1,3 +1,4 @@
+from collections import deque as _window_deque
 import hashlib as _rc7_hashlib
 import tempfile
 from pathlib import Path
@@ -335,19 +336,19 @@ print("RC9 native settings snapshot smoke tests passed")
 print("Darkelf Native 1.1.0 stable smoke tests passed")
 
 # RC1: exact output parity with the original Python script generator.
-if _rc7_hashlib.sha256(n.build_scriptlet('main', False).encode()).hexdigest() != (
+if _rc7_hashlib.sha256(n.build_scriptlet("main", False).encode()).hexdigest() != (
     "8d0a03a264a2aeac0161bad3c3c18d70112457702f932e62de28c43716c5b393"
 ):
     raise RuntimeError("Scriptlet output parity regression")
-if _rc7_hashlib.sha256(n.build_scriptlet('main', True).encode()).hexdigest() != (
+if _rc7_hashlib.sha256(n.build_scriptlet("main", True).encode()).hexdigest() != (
     "88128a326f20aff25853f3b7c3522d72f5ecd09e089a7baae90005ce3e47e25c"
 ):
     raise RuntimeError("Scriptlet output parity regression")
-if _rc7_hashlib.sha256(n.build_scriptlet('application', False).encode()).hexdigest() != (
+if _rc7_hashlib.sha256(n.build_scriptlet("application", False).encode()).hexdigest() != (
     "eebbc2101acae4ac80bf1df3cba7e187ce5cb48f4269b87314059f6856194f7c"
 ):
     raise RuntimeError("Scriptlet output parity regression")
-if _rc7_hashlib.sha256(n.build_scriptlet('application', True).encode()).hexdigest() != (
+if _rc7_hashlib.sha256(n.build_scriptlet("application", True).encode()).hexdigest() != (
     "11a0b137a39d6421d7da0c84e59bba7f74594f942e3aa6b43df79066567980ca"
 ):
     raise RuntimeError("Scriptlet output parity regression")
@@ -416,7 +417,7 @@ else:
 print("1.2.0 RC4 fingerprint script parity tests passed")
 
 # RC5 video script byte parity.
-if n.video_adblock_name() != 'darkelf-original-video-adblock-v1':
+if n.video_adblock_name() != "darkelf-original-video-adblock-v1":
     raise RuntimeError("RC5 video script name mismatch")
 if _rc7_hashlib.sha256(n.video_adblock_script().encode()).hexdigest() != (
     "c93b7f5fa1789203ec0de66576d4f2d1de07b9e623e2f7c846bd178fc2cc0c99"
@@ -445,4 +446,52 @@ else:
     raise RuntimeError("RC6 unknown family accepted")
 print("1.2.0 RC6 shared script runtime tests passed")
 
-print("Darkelf Native 1.2.0 stable regression smoke tests passed")
+if n.sentinel_passive_hits("/canvas?x=phish", "/canvas", "x=phish", "https://example.org/canvas?x=phish", ["canvas"]) != (
+    False,
+    False,
+    True,
+    False,
+    ["canvas"],
+):
+    raise AssertionError("Passive indicator parity failed")
+if n.sentinel_intrusion_hits(
+    "/example?alpha=beta", "/example&alpha=beta", [("first", ["beta", "alpha"])], ["alpha", "alp"]
+) != ([("first", "beta"), ("first", "alpha")], ["alpha"], []):
+    raise AssertionError("Intrusion ordering failed")
+if "<svg" not in n.native_icon_svg("left", "#A855F7", 22):
+    raise AssertionError("Native icon SVG missing")
+print("Darkelf Native 1.4.0 regression smoke tests passed")
+
+# 1.4.0 PQ byte parity (also runs under python -O).
+for _seed in (b"", b"a", bytes(range(32))):
+    _url = b"https://example.org/"
+    _parts = [b"A", b"1", b"B", b"2"]
+    _bucket = b"123456"
+    if n.pq_fingerprint_native(_url, _parts, _bucket, _seed) != (
+        _rc7_hashlib.sha3_512(_url + b"".join(_parts) + _bucket + _seed).hexdigest()
+    ):
+        raise RuntimeError("PQ fingerprint mismatch")
+    for _counter in (0, 1, 2**64 - 1):
+        if n.pq_chain_native(_seed, _url, _counter) != (
+            _rc7_hashlib.sha3_512(_seed + _url + _counter.to_bytes(8, "big")).digest()
+        ):
+            raise RuntimeError("PQ chain mismatch")
+    if n.pq_canvas_seed_native(_seed) != int.from_bytes(_seed[:4], "big"):
+        raise RuntimeError("PQ canvas seed mismatch")
+print("Darkelf Native 1.4.0 PQ parity tests passed")
+
+# 1.5.0 bounded window parity, including exact boundaries and clock reversal.
+
+_windows = n.NativeAnomalyWindows()
+_track = _window_deque(maxlen=50)
+_req = _window_deque(maxlen=3502)
+for _now in [0.0] * 3600 + [1.0, 2.0, 1.5, 4.0]:
+    _track.append(_now)
+    if _windows.tracker_count(_now) != sum(1 for _t in _track if _now - _t < 2):
+        raise RuntimeError("Tracker window mismatch")
+    while _req and _now - _req[0] >= 1.0:
+        _req.popleft()
+    _req.append(_now)
+    if _windows.request_count(_now) != len(_req):
+        raise RuntimeError("Request window mismatch")
+print("Darkelf Native 1.5.0 anomaly window parity passed")

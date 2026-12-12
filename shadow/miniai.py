@@ -1,15 +1,16 @@
 # shadow/miniai.py
 
 import time
-from collections import deque
 from urllib.parse import urlparse, unquote
 
 from darkelf_native import (
     NativeSentinelState,
+    NativeAnomalyWindows,
     sentinel_domain_matches,
     sentinel_high_risk_tld,
     sentinel_token_present,
-    sentinel_regex_hits,
+    sentinel_passive_hits,
+    sentinel_intrusion_hits,
 )
 
 
@@ -113,7 +114,6 @@ class DarkelfMiniAISentinel:
     def __init__(self):
         self._native_state = NativeSentinelState()
         self.enabled = True
-        self.events = deque(maxlen=500)
         self._native_state.tracker_hits = 0
         self._native_state.suspicious_hits = 0
         self._native_state.malware_hits = 0
@@ -122,14 +122,12 @@ class DarkelfMiniAISentinel:
         self._native_state.intrusion_attempts = 0
         self._native_state.http_blocks_attempts = 0
         self.session_start = time.time()
-        self.unique_domains = set()
         self.redirects = []
         # Aggressive lockdown!
         self._native_state.lockdown_active = False
         self.lockdown_threshold = 4  # 4 critical event triggers lockdown
         self._native_state.lockdown_triggered_at = None
-        self.tracker_window = deque(maxlen=50)
-        self.domain_risk_cache = {}
+        self._anomaly_windows = NativeAnomalyWindows()
         self.ui = None
 
         # --- Panic Mode ---
@@ -222,7 +220,6 @@ class DarkelfMiniAISentinel:
             "media_devices": 0,
             "webrtc": 0,
         }
-        self.request_timestamps = deque(maxlen=3502)
         self.anomaly_threshold = 150  # Aggressive!
         self.flood_threshold = 3500
 
@@ -295,8 +292,6 @@ class DarkelfMiniAISentinel:
 
         parsed, domain, path, query, fragment = self._safe_parse_url(url_norm_l)
 
-        if domain:
-            self.unique_domains.add(domain)
 
         event = {
             "url": url_norm_l,
@@ -306,199 +301,53 @@ class DarkelfMiniAISentinel:
             "risk_level": "low",
         }
 
-        # --- Domain Risk Cache ---
-        if domain:
-            if domain in self.domain_risk_cache:
-                cached = self.domain_risk_cache[domain]
-
-                # Apply cached risk level
-                event["threats"].append("DOMAIN_CACHE")
-                event["risk_level"] = min(
-                    event["risk_level"],
-                    cached.get("risk", "low"),
-                    key=lambda r: ["low", "medium", "high", "critical"].index(r),
-                )
-
-                # Track how many times we've seen it
-                cached["seen"] += 1
-
-            else:
-                # First time seeing this domain
-                self.domain_risk_cache[domain] = {
-                    "risk": event["risk_level"],
-                    "seen": 1,
-                }
+        if self._native_state.observe_domain(domain):
+            event["threats"].append("DOMAIN_CACHE")
         # -------------------------
         # 1) Intrusion pattern detection (reduced false positives)
         # -------------------------
         # Apply most string patterns to query+path+fragment, not full URL (domain can contain misleading substrings).
         focus = f"{path}?{query}#{fragment}"
 
-        for key, patterns in self.intrusion_patterns.items():
-            for pat in patterns:
-                # Keep your behavior but only match on focus string to reduce domain-based false positives
-                if pat in focus:
-                    self._native_state.intrusion_attempts += 1
-                    event["threats"].append(f"INTRUSION:{key.upper()}:{pat}")
-                    # Escalate repeated intrusions
-                    if self._native_state.intrusion_attempts >= 3:
-                        event["risk_level"] = "critical"
-                        self._native_state.intrusion_attempts = 0
-                    # Only some categories should immediately be critical.
-                    if key in (
-                        "sql_injection",
-                        "path_traversal",
-                        "command_injection",
-                        "exfil",
-                    ):
-                        event["risk_level"] = "critical"
-                    elif key in ("xss", "phishing", "malware", "exploit"):
-                        # still serious, but don't always auto-lockdown unless other indicators confirm
-                        if event["risk_level"] == "low":
-                            event["risk_level"] = "high"
-
-        # Hacker tools: only treat as critical when present as tokens in path/query/fragment
-        tool_focus = f"{path}&{query}#{fragment}"
-        for tool in self.hacker_tools:
-            if self._token_present(tool_focus, tool):
-                self._native_state.intrusion_attempts += 1
-                event["threats"].append("TOOL:" + tool.upper())
-                event["risk_level"] = "critical"
-
-        # Regex detection (tightened)
-        # - Use word boundaries and safer patterns.
-        # - Apply to focus only.
-        for risk in sentinel_regex_hits(focus):
-            event["threats"].append(f"INTRUSION-REGEX:{risk}")
-            if risk == "critical":
-                event["risk_level"] = "critical"
-            elif event["risk_level"] == "low":
-                event["risk_level"] = risk
-
-        # -------------------------
-        # 2) Domain-level risk (fixed matching)
-        # -------------------------
-        if domain:
-            for bad in self.high_risk_domains:
-                if self._domain_matches(domain, bad):
-                    event["threats"].append(f"HIGH_RISK_DOMAIN:{bad}")
-                    if event["risk_level"] == "low":
-                        event["risk_level"] = "medium"
-
-            if self._has_high_risk_tld(domain):
-                event["threats"].append("HIGH_RISK_TLD")
-                if event["risk_level"] == "low":
-                    event["risk_level"] = "medium"
+        matches, tools, regex_hits = sentinel_intrusion_hits(
+            focus, f"{path}&{query}#{fragment}", list(self.intrusion_patterns.items()), self.hacker_tools
+        )
+        threats, risk = self._native_state.classify_intrusion(
+            matches, tools, regex_hits, domain, self.high_risk_domains, sorted(self.high_risk_tlds)
+        )
+        event["threats"].extend(threats)
+        event["risk_level"] = risk
 
         # -------------------------
         # 3) Passive tracker/fingerprint/malware/exploit detection (reduced false positives)
         # -------------------------
         # Malware: require stronger context than just substring "trojan" etc anywhere.
-        malware_terms = (
-            "malware",
-            "virus",
-            "trojan",
-            "ransomware",
-            "backdoor",
-            "cryptolocker",
-            "wannacry",
+        malware, exploit, phishing, tracker, fingerprint_hits = sentinel_passive_hits(
+            focus, path, query, url_norm_l, list(self.fingerprint_apis)
         )
-        if any(self._token_present(focus, t) for t in malware_terms) or (
-            "c2" in query and ("panel" in path or "gate" in path)
-        ):
-            self._native_state.malware_hits += 1
-            event["threats"].append("MALWARE")
-            event["risk_level"] = "critical"
+        tracker_burst = self._anomaly_windows.tracker_count(now) if tracker else 0
+        threats, risk = self._native_state.classify_passive(
+            (malware, exploit, phishing, tracker), fingerprint_hits, tracker_burst, event["risk_level"]
+        )
+        event["threats"].extend(threats)
+        event["risk_level"] = risk
+        for k in fingerprint_hits:
+            self.fingerprint_apis[k] += 1
 
-        # Exploit: "exploit" and "payload" are common benign words; only escalate if combined with other exploit indicators.
-        exploit_indicators = ("shellcode", "metasploit", "exploit-db", "cve-", "0day")
-        if any(x in focus for x in exploit_indicators) or (
-            ("payload" in focus or "exploit" in focus) and ("cve-" in focus or "shellcode" in focus)
-        ):
-            self._native_state.exploit_attempts += 1
-            event["threats"].append("EXPLOIT")
-            event["risk_level"] = "critical"
-
-        # Phishing: keep your detection, but use focus and token-ish checks
-        if any(
-            x in focus
-            for x in (
-                "verify-account",
-                "suspended-account",
-                "confirm-identity",
-                "urgent-action",
-            )
-        ) or self._token_present(focus, "phish"):
-            self._native_state.suspicious_hits += 1
-            event["threats"].append("PHISHING")
-            if event["risk_level"] in ("low", "medium"):
-                event["risk_level"] = "high"
-
-        # Trackers: keep broad detection, but avoid counting "clearurls" as domain risk; it's a keyword only.
-        if any(
-            x in url_norm_l
-            for x in (
-                "tracker",
-                "analytics",
-                "beacon",
-                "doubleclick",
-                "facebook.net",
-                "clearurls",
-                "adguard",
-            )
-        ):
-            self._native_state.tracker_hits += 1
-            self.tracker_window.append(now)
-
-            tracker_burst = sum(1 for t in self.tracker_window if (now - t) < 2)
-
-            if tracker_burst > 25:
-                event["threats"].append("TRACKER_STORM")
-                event["risk_level"] = "high"
-            event["threats"].append("TRACKER")
-            if event["risk_level"] == "low":
-                event["risk_level"] = "medium"
-
-        # Fingerprint API triggers (simulate Cover Your Tracks test)
-        # Reduce false positives: check in focus first; fallback to full URL if needed.
-        fp_focus = focus if focus else url_norm_l
-        for k in self.fingerprint_apis:
-            if self._token_present(fp_focus, k) or (k in fp_focus and k in ("webgl", "webrtc", "canvas")):
-                self.fingerprint_apis[k] += 1
-                event["threats"].append(f"FINGERPRINT:{k}")
-                if event["risk_level"] == "low":
-                    event["risk_level"] = "medium"
-                self._native_state.fingerprint_attempts += 1
-
-        # -------------------------
-        # 4) Anomaly detection windows (bugfix + keep aggressive intent)
-        # -------------------------
-        while self.request_timestamps and now - self.request_timestamps[0] >= 1.0:
-            self.request_timestamps.popleft()
-        self.request_timestamps.append(now)
-        last1s = len(self.request_timestamps)
-
+        last1s = self._anomaly_windows.request_count(now)
         trusted_domain = any(self._domain_matches(domain, d) for d in self.trusted_cdn_domains)
-
         is_static_asset = any(path.endswith(ext) for ext in self.static_extensions)
+        threats, risk = self._native_state.classify_anomaly(
+            (last1s, len(self.redirects)), (self.anomaly_threshold, self.flood_threshold),
+            trusted_domain or is_static_asset, event["risk_level"]
+        )
+        event["threats"].extend(threats)
+        event["risk_level"] = risk
 
-        # Burst detection
-        if last1s > self.anomaly_threshold and not trusted_domain and not is_static_asset:
-            event["threats"].append("ANOMALY:burst")
-            if event["risk_level"] in ("low", "medium"):
-                event["risk_level"] = "high"
-
-        if last1s > self.flood_threshold and not trusted_domain and not is_static_asset:
-            event["threats"].append("ANOMALY:REQUEST_FLOOD")
-            event["risk_level"] = "critical"
-
-        # Rapid redirect loop detection (unchanged)
-        if len(self.redirects) > 7:
-            event["threats"].append("ANOMALY:redirect_loop")
-            if event["risk_level"] in ("low", "medium"):
-                event["risk_level"] = "high"
-
-        self.events.append(event)
+        self._native_state.record_event(
+            event["url"], event["timestamp"], event["datetime"],
+            event["threats"], event["risk_level"], event.get("upgrade_to"),
+        )
 
         # -------------------------
         # 5) Lockdown trigger
@@ -535,45 +384,19 @@ class DarkelfMiniAISentinel:
             "upgrade_to": https_url,
         }
 
-        self.events.append(event)
+        self._native_state.record_event(
+            event["url"], event["timestamp"], event["datetime"],
+            event["threats"], event["risk_level"], event.get("upgrade_to"),
+        )
 
         print(f"[MiniAI] 🔒 HTTP upgraded: {url[:60]} → {https_url[:60]}")
 
     # Expanded statistics/report as passive mode
     def get_statistics(self):
 
-        uptime = time.time() - self.session_start
-
-        # ---- Threat Score Calculation ----
-        threat_score = self._native_state.threat_score()
-
-        return {
-            "uptime_seconds": uptime,
-            "total_events": len(self.events),
-            "unique_domains": len(self.unique_domains),
-            # NEW
-            "threat_score": threat_score,
-            "lockdown": {
-                "active": self._native_state.lockdown_active,
-                "threshold": self.lockdown_threshold,
-                "triggered_at": self._native_state.lockdown_triggered_at,
-            },
-            "threats": {
-                "trackers": self._native_state.tracker_hits,
-                "suspicious": self._native_state.suspicious_hits,
-                "malware": self._native_state.malware_hits,
-                "exploits": self._native_state.exploit_attempts,
-                "intrusions": self._native_state.intrusion_attempts,
-                "fingerprinting": self._native_state.fingerprint_attempts,
-                "http_blocks": self._native_state.http_blocks_attempts,
-            },
-            "fingerprinting_apis": dict(self.fingerprint_apis),
-            "recent_threats": [e for e in list(self.events)[-10:] if e["risk_level"] in ("high", "critical")],
-            "panic": {
-                "active": self._native_state.panic_mode_active,
-                "triggered_at": self._native_state.panic_triggered_at,
-            },
-        }
+        return self._native_state.statistics(
+            time.time() - self.session_start, self.lockdown_threshold, self.fingerprint_apis
+        )
 
     def get_threat_report(self):
         stats = self.get_statistics()
@@ -585,41 +408,8 @@ class DarkelfMiniAISentinel:
             lockdown_status = "🔴 LOCKDOWN"
         else:
             lockdown_status = "🟢 STANDBY"
-        domain_stats = {}
-        for event in self.events:
-            dom = urlparse(event["url"]).netloc or "unknown"
-            if dom not in domain_stats:
-                domain_stats[dom] = {
-                    "trackers": 0,
-                    "fingerprinting": 0,
-                    "malware": 0,
-                    "intrusions": 0,
-                    "http_blocks": 0,
-                    "risk_level": "low",
-                }
-            for threat in event["threats"]:
-                if "TRACKER" in threat:
-                    domain_stats[dom]["trackers"] += 1
-                elif "FINGERPRINT" in threat:
-                    domain_stats[dom]["fingerprinting"] += 1
-                elif "MALWARE" in threat or "EXPLOIT" in threat:
-                    domain_stats[dom]["malware"] += 1
-                elif "INTRUSION" in threat or "TOOL" in threat:
-                    domain_stats[dom]["intrusions"] += 1
-                elif "HTTP_AUTO_UPGRADE" in threat:
-                    domain_stats[dom]["http_blocks"] += 1
-            if event["risk_level"] == "critical":
-                domain_stats[dom]["risk_level"] = "critical"
-            elif event["risk_level"] == "high" and domain_stats[dom]["risk_level"] != "critical":
-                domain_stats[dom]["risk_level"] = "high"
-            elif event["risk_level"] == "medium" and domain_stats[dom]["risk_level"] == "low":
-                domain_stats[dom]["risk_level"] = "medium"
-        sorted_domains = sorted(
-            domain_stats.items(),
-            key=lambda x: (
-                x[1]["trackers"] + x[1]["fingerprinting"] + x[1]["malware"] + x[1]["intrusions"] + x[1]["http_blocks"]
-            ),
-            reverse=True,
+        sorted_domains = self._native_state.domain_report(
+            [urlparse(url).netloc or "unknown" for url in self._native_state.event_urls()]
         )
         report = f"""
 ╔══════════════════════════════════════════════════════════╗
@@ -685,88 +475,38 @@ TOP 10 THREAT DOMAINS:
     def is_locked_down(self):
         return self._native_state.lockdown_active
 
+    def request_block_mode(self):
+        return self._native_state.request_block_mode()
+
     def reset_lockdown(self, admin_override=False):
-        if not admin_override:
+        if not self._native_state.reset_lockdown_state(bool(admin_override)):
             print("[MiniAI] Lockdown reset requires admin_override=True")
             return False
-        self._native_state.lockdown_active = False
-        self._native_state.lockdown_triggered_at = None
-        self.events.clear()
+        self._native_state.clear_events()
         print("[MiniAI] 🟢 Lockdown reset - System restored")
         return True
 
     def trigger_panic_mode(self, reason="unknown"):
-        if self._native_state.panic_mode_active:
+        if not self._native_state.engage_panic(time.time()):
             return
-
-        self._native_state.panic_mode_active = True
-        self._native_state.lockdown_active = True
-        self._native_state.panic_triggered_at = time.time()
-
         print("\n🚨🚨🚨 DARKELF PANIC MODE ACTIVATED 🚨🚨🚨")
         print("Reason:", reason)
         print("All browser network activity halted.")
         print("User intervention required.\n")
 
-        # Future integrations
-        # close tabs
-        # disable JS
-        # clear cookies
-        # isolate profile
-
     def reset_panic(self, admin_override=False):
-        if not admin_override:
+        if not self._native_state.reset_panic_state(bool(admin_override)):
             print("[MiniAI] Panic reset requires admin_override=True")
             return False
-
-        self._native_state.panic_mode_active = False
-        self._native_state.lockdown_active = False
-        self._native_state.panic_triggered_at = None
-        self._native_state.lockdown_triggered_at = None
-        self._native_state.clear_critical()
-
         print("[MiniAI] 🟢 Panic mode cleared - system restored")
         return True
 
     def check_lockdown_timeout(self):
-
-        now = time.time()
-
-        # -------------------------
-        # Auto-release LOCKDOWN
-        # -------------------------
-        if (
-            self._native_state.lockdown_active
-            and self._native_state.lockdown_triggered_at
-            and now - self._native_state.lockdown_triggered_at > 300
-        ):
+        lockdown, panic = self._native_state.expire_security_state(time.time())
+        if lockdown:
             print("[MiniAI] 🟢 Lockdown auto-released")
-
-            self._native_state.lockdown_active = False
-            self._native_state.lockdown_triggered_at = None
-
-            # Clear old attack history
-            self._native_state.clear_critical()
-
-        # -------------------------
-        # Auto-release PANIC MODE
-        # -------------------------
-        if (
-            self._native_state.panic_mode_active
-            and self._native_state.panic_triggered_at
-            and now - self._native_state.panic_triggered_at > 300
-        ):
+        if panic:
             print("[MiniAI] 🟢 Panic auto-released")
-
-            self._native_state.panic_mode_active = False
-            self._native_state.panic_triggered_at = None
-
-            # Also clear lockdown state
-            self._native_state.lockdown_active = False
-            self._native_state.lockdown_triggered_at = None
-
-            # Full recovery reset
-            self._native_state.clear_critical()
 
     def shutdown(self):
         if not self.enabled:

@@ -44,6 +44,8 @@ from PySide6.QtWebEngineCore import (
 )
 
 
+from darkelf_native import bookmark_display_path, bookmark_display_fallback
+from darkelf_native import profile_website_stores
 from shiboken6 import delete, isValid
 
 from shadow.utils import (
@@ -51,71 +53,7 @@ from shadow.utils import (
 )
 
 # Only website-session stores are removed; native authentication is retained.
-_PROFILE_WEBSITE_STORES = (
-    "Local Storage",
-    "IndexedDB",
-    "Session Storage",
-    "Service Worker",
-    "File System",
-    "WebStorage",
-    "Storage",
-    "databases",
-    "blob_storage",
-    "Cookies",
-    "Cookies-journal",
-    "Visited Links",
-    "Network",
-    "QuotaManager",
-    "QuotaManager-journal",
-    "SharedStorage",
-    "SharedStorage-wal",
-    "SharedStorage-shm",
-    "Shared Dictionary",
-    "Cache",
-    "Code Cache",
-    "GPUCache",
-    "DawnCache",
-    "DawnWebGPUCache",
-    "DawnGraphiteCache",
-    "GrShaderCache",
-    "ShaderCache",
-    "VideoDecodeStats",
-    "Network Persistent State",
-    "TransportSecurity",
-    "Trust Tokens",
-    "Trust Tokens-journal",
-    "Reporting and NEL",
-    "DIPS",
-    "DIPS-wal",
-    "DIPS-shm",
-    "BrowsingTopicsSiteData",
-    "BrowsingTopicsState",
-    "History",
-    "History-journal",
-    "History-wal",
-    "History-shm",
-    "Favicons",
-    "Favicons-journal",
-    "Favicons-wal",
-    "Favicons-shm",
-    "Top Sites",
-    "Top Sites-journal",
-    "Top Sites-wal",
-    "Top Sites-shm",
-    "Shortcuts",
-    "Shortcuts-journal",
-    "Shortcuts-wal",
-    "Shortcuts-shm",
-    "Platform Notifications",
-    "shared_proto_db",
-    "Sessions",
-    "Current Session",
-    "Current Tabs",
-    "Last Session",
-    "Last Tabs",
-    "Session Tabs",
-    "Session History",
-)
+_PROFILE_WEBSITE_STORES = tuple(profile_website_stores())
 
 
 def _profile_storage_root(profile):
@@ -219,8 +157,8 @@ class BrowserFeaturesMixin:
         parts = urlsplit(url)
         if parts.scheme in ("http", "https"):
             # The hostname/path are useful; query strings may be huge tracking payloads.
-            return parts.netloc + (parts.path if len(parts.path) < 100 else parts.path[:97] + "…")
-        return url[:120] + ("…" if len(url) > 120 else "")
+            return parts.netloc + bookmark_display_path(parts.path)
+        return bookmark_display_fallback(url)
 
     # ------------------------------------------------
     # BOOKMARK CARD
@@ -338,8 +276,6 @@ class BrowserFeaturesMixin:
         if getattr(self, "bookmark_cards", None) is None:
             return
 
-        if not hasattr(self, "bookmarks"):
-            self.bookmarks = []
 
         while self.bookmark_cards.count():
             item = self.bookmark_cards.takeAt(0)
@@ -347,7 +283,7 @@ class BrowserFeaturesMixin:
             if item.widget():
                 item.widget().deleteLater()
 
-        if not getattr(self, "bookmarks", None):
+        if not self._bookmarks:
             empty = QLabel("No bookmarks yet.\n\nSave your favorite websites here.")
 
             empty.setAlignment(Qt.AlignCenter)
@@ -362,8 +298,8 @@ class BrowserFeaturesMixin:
 
             return
 
-        for bm in self.bookmarks:
-            card = self._create_bookmark_card(bm)
+        for title, url in self._bookmarks.snapshot():
+            card = self._create_bookmark_card({"title": title, "url": url, "icon": self._bookmark_icons.get(url)})
 
             self.bookmark_cards.insertWidget(0, card)
 
@@ -570,8 +506,6 @@ class BrowserFeaturesMixin:
 
     def add_bookmark(self):
 
-        if not hasattr(self, "bookmarks"):
-            self.bookmarks = []
 
         view = self.current_view()
 
@@ -592,19 +526,11 @@ class BrowserFeaturesMixin:
         # Prevent duplicates
         #
 
-        for bm in self.bookmarks:
-            if bm["url"] == url:
-                QMessageBox.information(self, "Bookmark", "That bookmark already exists.\n\nSession-Only Bookmarks")
-                return
+        if not self._bookmarks.add(title, url):
+            QMessageBox.information(self, "Bookmark", "That bookmark already exists.\n\nSession-Only Bookmarks")
+            return
 
-        self.bookmarks.insert(
-            0,
-            {
-                "title": title,
-                "url": url,
-                "icon": icon,
-            },
-        )
+        self._bookmark_icons[url] = icon
 
         self.refresh_bookmark_manager()
 
@@ -619,12 +545,9 @@ class BrowserFeaturesMixin:
 
     def remove_bookmark(self, card, title, url):
 
-        # Session-only bookmark list
-        if not hasattr(self, "bookmarks"):
-            self.bookmarks = []
-            return
-
-        self.bookmarks = [bm for bm in self.bookmarks if not (bm["title"] == title and bm["url"] == url)]
+        self._bookmarks.remove(title, url)
+        if not self._bookmarks.contains(url):
+            self._bookmark_icons.pop(url, None)
 
         if card is not None:
             card.deleteLater()

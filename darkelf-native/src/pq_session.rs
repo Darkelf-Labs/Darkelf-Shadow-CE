@@ -9,6 +9,16 @@ pub struct NativePQSession {
     fifo: VecDeque<String>,
     #[pyo3(get)]
     total_requests: u64,
+    #[pyo3(get, set)]
+    generation: i64,
+    #[pyo3(get, set)]
+    rekeys: u64,
+    #[pyo3(get, set)]
+    seed_created: f64,
+    #[pyo3(get, set)]
+    last_update: f64,
+    #[pyo3(get, set)]
+    destroyed: bool,
 }
 
 #[pymethods]
@@ -38,6 +48,72 @@ impl NativePQSession {
         format!("{:x}", hash.finalize())
     }
 
+    #[staticmethod]
+    fn watchdog_issues(
+        destroyed: bool,
+        missing_chain: bool,
+        generation: i64,
+        seed_created: f64,
+    ) -> Vec<&'static str> {
+        let mut issues = Vec::new();
+        if destroyed {
+            issues.push("destroyed");
+        }
+        if missing_chain {
+            issues.push("missing_chain");
+        }
+        if generation <= 0 {
+            issues.push("invalid_generation");
+        }
+        if seed_created <= 0.0 {
+            issues.push("missing_seed");
+        }
+        issues
+    }
+
+    fn lifecycle_initialize(&mut self, now: f64) {
+        self.destroyed = false;
+        self.seed_created = now;
+        self.last_update = now;
+        self.generation += 1;
+    }
+
+    fn lifecycle_touch(&mut self, now: f64) {
+        self.last_update = now;
+    }
+
+    fn lifecycle_destroy(&mut self) {
+        self.clear();
+        self.last_update = 0.0;
+        self.seed_created = 0.0;
+        self.destroyed = true;
+    }
+
+    fn lifecycle_rekey(&mut self) {
+        self.rekeys += 1;
+    }
+
+    fn lifecycle_watchdog(&mut self, missing_chain: bool) -> (Vec<&'static str>, bool) {
+        let issues = Self::watchdog_issues(
+            self.destroyed,
+            missing_chain,
+            self.generation,
+            self.seed_created,
+        );
+        let recover = !issues.is_empty() && !self.destroyed;
+        if recover {
+            self.lifecycle_rekey();
+        }
+        (issues, recover)
+    }
+
+    fn lifecycle_ages(&self, now: f64) -> (i64, i64) {
+        (
+            (now - self.seed_created) as i64,
+            (now - self.last_update) as i64,
+        )
+    }
+
     fn observed(&self) -> usize {
         self.seen.len()
     }
@@ -54,5 +130,83 @@ impl NativePQSession {
         self.seen.clear();
         self.fifo.clear();
         self.total_requests = 0;
+    }
+}
+
+#[pyclass]
+#[derive(Default)]
+pub struct NativePQTabs {
+    tabs: std::collections::HashMap<String, (Vec<u8>, u64, u32)>,
+}
+
+#[pymethods]
+impl NativePQTabs {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn initialize(&mut self, seed: &[u8]) {
+        self.tabs.insert(
+            "boot".to_owned(),
+            (
+                seed.to_vec(),
+                1,
+                crate::darkelf_pq::pq_canvas_seed_native(seed),
+            ),
+        );
+    }
+
+    fn contains(&self, tab: &str) -> bool {
+        self.tabs.contains_key(tab)
+    }
+
+    fn seed<'py>(
+        &mut self,
+        py: Python<'py>,
+        tab: &str,
+        seed: &[u8],
+    ) -> Bound<'py, pyo3::types::PyBytes> {
+        let entry = self.tabs.entry(tab.to_owned()).or_insert_with(|| {
+            (
+                seed.to_vec(),
+                0,
+                crate::darkelf_pq::pq_canvas_seed_native(seed),
+            )
+        });
+        pyo3::types::PyBytes::new(py, &entry.0)
+    }
+
+    fn update(&mut self, tab: &str, url: &[u8]) -> PyResult<String> {
+        let entry = self
+            .tabs
+            .get_mut(tab)
+            .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(tab.to_owned()))?;
+        let next = entry
+            .1
+            .checked_add(1)
+            .ok_or_else(|| pyo3::exceptions::PyOverflowError::new_err("counter overflow"))?;
+        let mut hash = Sha3_512::new();
+        hash.update(&entry.0);
+        hash.update(url);
+        hash.update(entry.1.to_be_bytes());
+        entry.1 = next;
+        Ok(format!("{:x}", hash.finalize()))
+    }
+
+    fn canvas_seed(&self, tab: &str) -> u32 {
+        self.tabs.get(tab).map_or(0, |entry| entry.2)
+    }
+    fn active(&self) -> bool {
+        self.tabs
+            .values()
+            .fold(0u64, |sum, entry| sum.saturating_add(entry.1))
+            > 1
+    }
+    fn count(&self) -> usize {
+        self.tabs.len()
+    }
+    fn clear(&mut self) {
+        self.tabs.clear();
     }
 }

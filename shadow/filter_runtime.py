@@ -1,9 +1,7 @@
 # Native-only Qt adapter. RC4 Rust filtering behavior retained.
-import hashlib
 import ipaddress
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from urllib.parse import urlparse
 
@@ -13,53 +11,11 @@ from darkelf_native import (
     CosmeticEngine,
     cache_needs_refresh,
     load_merged_cache,
-    write_compiled_filter,
-    download_filter_list,
+    filter_site_key,
+    subscription_cache_name,
+    subscription_fetch_batch,
+    subscription_unique_urls,
 )
-
-# Darkelf site-boundary policy v1 (independently researched 2026-10-01).
-# This is a curated filter-classification policy, NOT a complete worldwide
-# public suffix list. No PSL data is embedded, downloaded, or parsed here.
-# Unknown namespaces retain the complete hostname; that can cause additional
-# third-party blocking between related subdomains. Missing private hosting
-# boundaries under a supported suffix can still group unrelated tenants.
-# Do not use this policy for cookies, certificate validation, or access control.
-# Extend only after checking registry/provider documentation, including any
-# nested registration or tenant boundaries. Keep provenance beside each group.
-
-# Registries that document ordinary registrations directly below these roots:
-# https://www.verisign.com/domain-names/ (.com/.net)
-# https://pir.org/our-domains/org-domain/
-# https://www.registry.google/domains/dev/
-# https://www.registry.google/domains/app/
-_DARKELF_DIRECT_ROOTS = frozenset({"com", "net", "org", "dev", "app"})
-
-# Registry namespaces and independently documented shared hosting boundaries.
-# Longest matching boundary wins; tuples avoid parsing any external list.
-_DARKELF_SUFFIX_GROUPS = (
-    # https://registrars.nominet.uk/registry/dot-uk/policies/
-    # sch.uk deliberately excluded: nested school allocation needs review.
-    ("co.uk", "org.uk", "me.uk", "ltd.uk", "net.uk", "plc.uk"),
-    # https://www.auda.org.au/registrar-resources/the-au-registry/
-    # edu.au/gov.au excluded: their nested namespaces need separate review.
-    ("com.au", "net.au", "org.au", "id.au", "asn.au"),
-    # https://internetnz.nz/nz-domains/nz-rules-and-schedules/nz-rules/
-    ("ac.nz", "co.nz", "geek.nz", "gen.nz", "kiwi.nz", "maori.nz", "net.nz", "org.nz", "school.nz"),
-    # https://www.vnnic.vn/vi/ten-mien-vn/danh-cho-chu-the/dang-ky-ten-mien/huong-dan-dang-ky-ten-mien
-    # Geographic and personal namespaces remain exact-host until verified.
-    ("com.vn", "net.vn", "biz.vn", "ai.vn", "edu.vn", "gov.vn", "org.vn", "ac.vn", "health.vn", "int.vn"),
-    # https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
-    ("github.io",),
-    # https://developers.cloudflare.com/pages/how-to/redirect-to-custom-domain/
-    ("pages.dev",),
-    # https://vercel.com/docs/deployments/generated-urls
-    ("vercel.app",),
-    # https://docs.netlify.com/manage/domains/domains-fundamentals/domains-glossary/
-    ("netlify.app",),
-)
-_DARKELF_SUFFIXES = frozenset(suffix for group in _DARKELF_SUFFIX_GROUPS for suffix in group)
-_DARKELF_SUFFIX_DEPTH = max(suffix.count(".") + 1 for suffix in _DARKELF_SUFFIXES)
-
 
 def _ascii(host):
     return host.lower().strip(".").encode("idna").decode("ascii")
@@ -84,17 +40,7 @@ def registrable_domain(host):
     except UnicodeError:
         # Malformed IDNA must not crash a request interception callback.
         return host.lower().strip(".")
-    if not host:
-        return ""
-    labels = host.split(".")
-    if any(not label for label in labels):
-        return host
-    for depth in range(min(len(labels), _DARKELF_SUFFIX_DEPTH), 1, -1):
-        if ".".join(labels[-depth:]) in _DARKELF_SUFFIXES:
-            return ".".join(labels[-min(len(labels), depth + 1) :])
-    if labels[-1] in _DARKELF_DIRECT_ROOTS:
-        return ".".join(labels[-2:])
-    return host
+    return filter_site_key(host)
 
 
 EASYLIST_URLS = [
@@ -157,8 +103,7 @@ class NativeFilterRuntime:
         self.last_matched_rule = None
 
     def _cache_path_for_url(self, url: str) -> str:
-        h = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
-        return os.path.join(EASYLIST_CACHE_DIR, f"{h}.txt")
+        return os.path.join(EASYLIST_CACHE_DIR, subscription_cache_name(url))
 
     def _should_refresh(self, path):
         return cache_needs_refresh(path, EASYLIST_REFRESH_EVERY)
@@ -181,32 +126,28 @@ class NativeFilterRuntime:
         except ValueError:
             return host.endswith(".local") or host.endswith(".internal")
 
-    def _fetch_one_list(self, url):
+    def _subscription_plan(self, url):
         path = self._cache_path_for_url(url)
-        if self._should_refresh(path):
+        refresh = self._should_refresh(path)
+        allowed = True
+        if refresh:
             try:
                 parsed = urlparse(url)
-                if parsed.scheme not in ("http", "https") or self._is_private_host(parsed.hostname or ""):
-                    return ""
-                cap = ADGUARD_TRACKING_MAX_BYTES if url == ADGUARD_TRACKING_URL else MAX_LIST_BYTES
-                text = download_filter_list(url, cap)
-                write_compiled_filter(path, text)
-                return text
+                allowed = parsed.scheme in ("http", "https") and not self._is_private_host(parsed.hostname or "")
             except Exception as error:
                 print("[Darkelf] Subscription refresh failed:", url, error)
-        if os.path.exists(path):
-            with open(path, encoding="utf-8", errors="ignore") as stream:
-                return stream.read()
-        return ""
+                refresh = False
+        cap = ADGUARD_TRACKING_MAX_BYTES if url == ADGUARD_TRACKING_URL else MAX_LIST_BYTES
+        return url, path, refresh, allowed, cap
 
     def fetch_lists(self, urls: list[str]) -> list[str]:
-        # Each cache path has one writer, even with duplicate subscriptions.
-        unique_urls = list(dict.fromkeys(urls))
-        if not unique_urls:
-            return []
-        with ThreadPoolExecutor(max_workers=min(4, len(unique_urls))) as pool:
-            # map preserves subscription order regardless of download order.
-            results = dict(zip(unique_urls, pool.map(self._fetch_one_list, unique_urls)))
+        unique_urls = subscription_unique_urls(urls)
+        plans = [self._subscription_plan(url) for url in unique_urls]
+        results = {}
+        for url, (text, warning) in zip(unique_urls, subscription_fetch_batch(plans)):
+            if warning is not None:
+                print("[Darkelf] Subscription refresh failed:", url, warning)
+            results[url] = text
         return [results[url] for url in urls if results[url]]
 
     def load_and_build(self, urls: list[str], progress=None):
@@ -215,7 +156,7 @@ class NativeFilterRuntime:
                 progress(value, message)
 
         started = time.perf_counter()
-        refresh_count = sum(self._should_refresh(self._cache_path_for_url(url)) for url in dict.fromkeys(urls))
+        refresh_count = sum(self._should_refresh(self._cache_path_for_url(url)) for url in subscription_unique_urls(urls))
         stage(52, (f"Refreshing {refresh_count} filter lists..." if refresh_count else "Reading cached filter lists..."))
         texts = self.fetch_lists(urls)
         fetched = time.perf_counter()

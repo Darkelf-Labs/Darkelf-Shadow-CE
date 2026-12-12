@@ -11,23 +11,31 @@ import secrets
 import threading
 import time
 
-from darkelf_native import NativePQSession, pq_derive, pq_sha3_512
+from darkelf_native import (
+    NativePQSession,
+    NativePQTabs,
+    pq_derive,
+    pq_sha3_512,
+    pq_fingerprint_native,
+    pq_chain_native,
+)
 
 
 def darkelf_pq_fingerprint(url: str, headers: dict | None = None, seed: bytes | None = None) -> str:
-    data = bytearray(url.encode("utf-8", errors="ignore"))
+    parts = []
     if headers:
         for k, v in sorted(headers.items()):
-            data.extend(str(k).encode("utf-8", errors="ignore"))
-            data.extend(str(v).encode("utf-8", errors="ignore"))
-    data.extend(str(int(time.time() // 10)).encode("utf-8"))
-    if seed:
-        data.extend(seed)
-    return pq_sha3_512(bytes(data)).hex()
+            parts.extend((str(k).encode("utf-8", errors="ignore"), str(v).encode("utf-8", errors="ignore")))
+    return pq_fingerprint_native(
+        url.encode("utf-8", errors="ignore"),
+        parts,
+        str(int(time.time() // 10)).encode("utf-8"),
+        seed or b"",
+    )
 
 
 def darkelf_pq_chain(seed: bytes, url: str, counter: int) -> bytes:
-    return pq_sha3_512(seed + url.encode("utf-8", errors="ignore") + counter.to_bytes(8, "big"))
+    return pq_chain_native(seed, url.encode("utf-8", errors="ignore"), counter)
 
 
 def darkelf_pq_mix(url: str) -> str:
@@ -52,20 +60,53 @@ class DarkelfPQ:
 
     def __init__(self):
         self._lock = threading.RLock()
-        self._destroyed = False
 
-        self.tab_seeds: dict[str, bytes] = {}
-        self.counters: dict[str, int] = {}
-        self.canvas_seeds: dict[str, int] = {}
+        self._tabs = NativePQTabs()
         self._native_session = NativePQSession()
 
         self.chain: str | None = None
-        self.generation = 0
-        self.rekeys = 0
-        self.last_update = 0.0
-        self.seed_created = 0.0
 
         self.initialize()
+
+    @property
+    def _destroyed(self):
+        return self._native_session.destroyed
+
+    @_destroyed.setter
+    def _destroyed(self, value):
+        self._native_session.destroyed = value
+
+    @property
+    def generation(self):
+        return self._native_session.generation
+
+    @generation.setter
+    def generation(self, value):
+        self._native_session.generation = value
+
+    @property
+    def rekeys(self):
+        return self._native_session.rekeys
+
+    @rekeys.setter
+    def rekeys(self, value):
+        self._native_session.rekeys = value
+
+    @property
+    def last_update(self):
+        return self._native_session.last_update
+
+    @last_update.setter
+    def last_update(self, value):
+        self._native_session.last_update = value
+
+    @property
+    def seed_created(self):
+        return self._native_session.seed_created
+
+    @seed_created.setter
+    def seed_created(self, value):
+        self._native_session.seed_created = value
 
     def _ensure_alive(self):
         if self._destroyed:
@@ -73,45 +114,30 @@ class DarkelfPQ:
 
     def initialize(self):
         with self._lock:
-            self._destroyed = False
-
             seed = secrets.token_bytes(32)
             self.chain = pq_sha3_512(seed).hex()
 
-            self.counters[self.TAB_ID_BOOT] = 1
-            self.tab_seeds[self.TAB_ID_BOOT] = seed
-            self.canvas_seeds[self.TAB_ID_BOOT] = int.from_bytes(seed[:4], "big")
+            self._tabs.initialize(seed)
 
-            now = time.time()
-            self.seed_created = now
-            self.last_update = now
-            self.generation += 1
+            self._native_session.lifecycle_initialize(time.time())
 
     def get_tab_seed(self, tab_id: str) -> bytes:
         with self._lock:
             self._ensure_alive()
-            if tab_id not in self.tab_seeds:
-                seed = secrets.token_bytes(32)
-                self.tab_seeds[tab_id] = seed
-                self.canvas_seeds[tab_id] = int.from_bytes(seed[:4], "big")
-                self.counters[tab_id] = 0
-            return self.tab_seeds[tab_id]
+            seed = b"" if self._tabs.contains(tab_id) else secrets.token_bytes(32)
+            return self._tabs.seed(tab_id, seed)
 
     def update_chain(self, tab_id: str, url: str):
         with self._lock:
             self._ensure_alive()
-            seed = self.get_tab_seed(tab_id)
-            counter = self.counters.get(tab_id, 0)
-
-            self.chain = pq_sha3_512(seed + url.encode("utf-8", errors="ignore") + counter.to_bytes(8, "big")).hex()
-
-            self.counters[tab_id] = counter + 1
-            self.last_update = time.time()
+            self.get_tab_seed(tab_id)
+            self.chain = self._tabs.update(tab_id, url.encode("utf-8", errors="ignore"))
+            self._native_session.lifecycle_touch(time.time())
 
     def canvas_seed(self, tab_id: str) -> int:
         with self._lock:
             self._ensure_alive()
-            return self.canvas_seeds.get(tab_id, 0)
+            return self._tabs.canvas_seed(tab_id)
 
     def observe(self, url: str, request_type: str | None, seed: bytes):
         if request_type not in ("xmlhttprequest", "subdocument", "media"):
@@ -125,7 +151,7 @@ class DarkelfPQ:
             fp = darkelf_pq_fingerprint(url, seed=seed)
 
             self.chain = self._native_session.observe(self.chain, fp)
-            self.last_update = time.time()
+            self._native_session.lifecycle_touch(time.time())
 
     @property
     def seen(self) -> set[str]:
@@ -140,14 +166,14 @@ class DarkelfPQ:
     def status(self) -> str:
         with self._lock:
             self._ensure_alive()
-            if sum(self.counters.values()) <= 1:
+            if not self._tabs.active():
                 return "standby"
             return "active"
 
     def seed_age(self) -> int:
         with self._lock:
             self._ensure_alive()
-            return int(time.time() - self.seed_created)
+            return self._native_session.lifecycle_ages(time.time())[0]
 
     def derive_key(self, label: bytes) -> bytes:
         with self._lock:
@@ -162,14 +188,15 @@ class DarkelfPQ:
     def status_info(self) -> dict:
         with self._lock:
             self._ensure_alive()
+            seed_age, last_update = self._native_session.lifecycle_ages(time.time())
             return {
                 "status": self.status(),
                 "generation": self.generation,
                 "rekeys": self.rekeys,
-                "seed_age": int(time.time() - self.seed_created),
-                "last_update": int(time.time() - self.last_update),
+                "seed_age": seed_age,
+                "last_update": last_update,
                 "requests": self.total_requests,
-                "tabs": len(self.tab_seeds),
+                "tabs": self._tabs.count(),
                 "observed": self._native_session.observed(),
             }
 
@@ -179,28 +206,11 @@ class DarkelfPQ:
         Returns health information without mutating state unless recovery is required.
         """
         with self._lock:
-            healthy = True
-            issues = []
+            issues, recover = self._native_session.lifecycle_watchdog(self.chain is None)
+            healthy = not issues
 
-            if self._destroyed:
-                healthy = False
-                issues.append("destroyed")
-
-            if self.chain is None:
-                healthy = False
-                issues.append("missing_chain")
-
-            if self.generation <= 0:
-                healthy = False
-                issues.append("invalid_generation")
-
-            if self.seed_created <= 0:
-                healthy = False
-                issues.append("missing_seed")
-
-            if not healthy and not self._destroyed:
+            if recover:
                 # Recover from transient corruption by starting a fresh session.
-                self.rekeys += 1
                 self.initialize()
                 issues.append("auto_reinitialized")
 
@@ -219,22 +229,15 @@ class DarkelfPQ:
         becomes eligible for garbage collection. No state is persisted.
         """
         with self._lock:
-            self.tab_seeds.clear()
-            self.canvas_seeds.clear()
-            self.counters.clear()
-            self._native_session.clear()
-
+            self._tabs.clear()
+            self._native_session.lifecycle_destroy()
             self.chain = None
-            self.last_update = 0.0
-            self.seed_created = 0.0
-
-            self._destroyed = True
 
     def reset(self):
         """
         Destroy existing state and begin a new Quantum session.
         """
         with self._lock:
-            self.rekeys += 1
+            self._native_session.lifecycle_rekey()
             self.destroy()
             self.initialize()

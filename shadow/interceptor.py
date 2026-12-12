@@ -19,6 +19,10 @@ from darkelf_native import (
     interceptor_captcha_allowed,
     interceptor_compat_allowed,
     interceptor_https_action,
+    interceptor_scheme_action,
+    interceptor_resource_types,
+    interceptor_locale_region,
+    interceptor_tracking_keys,
     local_host_allowed,
 )
 from shadow.utils import is_domain
@@ -31,16 +35,7 @@ _DARKELF_DIAGNOSTICS = os.environ.get("DARKELF_DIAGNOSTICS", "").lower() in {"1"
 class StealthInterceptor(QWebEngineUrlRequestInterceptor):
     SAFE_SCHEMES = {"data", "about", "chrome", "qrc", "blob", "view-source"}
 
-    TRACKING_PARAMS = {
-        "utm_source",
-        "utm_medium",
-        "utm_campaign",
-        "utm_term",
-        "utm_content",
-        "fbclid",
-        "gclid",
-        "mc_eid",
-    }
+    TRACKING_PARAMS = set(interceptor_tracking_keys())
 
     # Functional human-verification infrastructure.  These hosts are allowed
     # only as challenge resources; broad Google/Cloudflare allowlisting is
@@ -193,27 +188,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         # every intercepted request, so rebuilding this mapping there adds
         # unnecessary work on busy pages.
         self._resource_type_map: dict[object, str] = {}
-        resource_type_pairs = [
-            ("ResourceTypeMainFrame", "document"),
-            ("ResourceTypeSubFrame", "subdocument"),
-            ("ResourceTypeScript", "script"),
-            ("ResourceTypeStylesheet", "stylesheet"),
-            ("ResourceTypeImage", "image"),
-            ("ResourceTypeXhr", "xmlhttprequest"),
-            ("ResourceTypeFontResource", "font"),
-            ("ResourceTypeMedia", "media"),
-            ("ResourceTypePing", "ping"),
-            ("ResourceTypeWebSocket", "websocket"),
-            ("ResourceTypeWorker", "worker"),
-            ("ResourceTypeSharedWorker", "worker"),
-            ("ResourceTypeServiceWorker", "serviceworker"),
-            ("ResourceTypeCspReport", "csp_report"),
-            ("ResourceTypePrefetch", "prefetch"),
-            ("ResourceTypeSubResource", "other"),
-            ("ResourceTypeObject", "object"),
-            ("ResourceTypeFavicon", "image"),
-            ("ResourceTypeJson", "xmlhttprequest"),
-        ]
+        resource_type_pairs = interceptor_resource_types()
 
         resource_type_enum = QWebEngineUrlRequestInfo.ResourceType
         for attr, name in resource_type_pairs:
@@ -266,61 +241,24 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         if scheme in ("http", "https"):
             info.setHttpHeader(b"Accept-Language", b"en-US,en;q=0.9")
 
-        # ============================================================
-        # YOUTUBE US REGION
-        # ============================================================
-        # Query parameters select YouTube language/region, not the IP location.
-        if host == "youtube.com" or host.endswith(".youtube.com"):
-            if info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame:
-                query = QUrlQuery(qurl)
-                changed = False
-
-                # YouTube interface language
-                if query.queryItemValue("hl") != "en":
-                    query.removeAllQueryItems("hl")
-                    query.addQueryItem("hl", "en")
+        # Native locale policy; Qt retains query encoding and redirect ownership.
+        region = interceptor_locale_region(
+            scheme, host, qurl.path(),
+            info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame,
+        )
+        if region is not None:
+            query = QUrlQuery(qurl)
+            changed = False
+            for key, value in (("hl", "en"), ("gl", region)):
+                if query.queryItemValue(key) != value:
+                    query.removeAllQueryItems(key)
+                    query.addQueryItem(key, value)
                     changed = True
-
-                # YouTube region
-                if query.queryItemValue("gl") != "US":
-                    query.removeAllQueryItems("gl")
-                    query.addQueryItem("gl", "US")
-                    changed = True
-
-                if changed:
-                    new_url = QUrl(qurl)
-                    new_url.setQuery(query)
-                    info.redirect(new_url)
-                    return
-
-        # Apply Google locale settings only to homepage/search URLs.
-        # Leave Maps and other Google applications unchanged.
-        if (
-            scheme in ("http", "https")
-            and host in ("google.com", "www.google.com")
-            and qurl.path() in ("", "/", "/search", "/webhp")
-        ):
-            if info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame:
-                query = QUrlQuery(qurl)
-                changed = False
-
-                # Google interface language
-                if query.queryItemValue("hl") != "en":
-                    query.removeAllQueryItems("hl")
-                    query.addQueryItem("hl", "en")
-                    changed = True
-
-                # Google country/region
-                if query.queryItemValue("gl") != "us":
-                    query.removeAllQueryItems("gl")
-                    query.addQueryItem("gl", "us")
-                    changed = True
-
-                if changed:
-                    new_url = QUrl(qurl)
-                    new_url.setQuery(query)
-                    info.redirect(new_url)
-                    return
+            if changed:
+                new_url = QUrl(qurl)
+                new_url.setQuery(query)
+                info.redirect(new_url)
+                return
 
         # ------------------------------------------------------------
         # Shopify storefront hCaptcha bootstrap
@@ -462,7 +400,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             host = (host or "").lower()
 
             if is_domain(host, "youtube.com") or is_domain(host, "youtu.be"):
-                ua = b"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)"
+                ua = b"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
                 info.setHttpHeader(b"User-Agent", ua)
 
         except Exception as e:
@@ -470,7 +408,8 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             pass
 
     def _handle_miniai_lockdown(self, info, req_url: str) -> bool:
-        if self.mini_ai and getattr(self.mini_ai, "panic_mode_active", False):
+        mode = self.mini_ai.request_block_mode() if self.mini_ai else 0
+        if mode == 2:
             print("🚨 PANIC MODE: Blocking request:", req_url[:120])
 
             self._network_print(
@@ -481,7 +420,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             info.block(True)
             return True
 
-        if self.mini_ai and getattr(self.mini_ai, "lockdown_active", False):
+        if mode == 1:
             self._network_print(
                 "🔴 LOCKDOWN MODE:",
                 req_url[:120],
@@ -531,10 +470,11 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             print("Inspector network hook:", e)
 
     def _handle_early_exits(self, info, scheme: str, host: str) -> bool:
-        if scheme in self.SAFE_SCHEMES:
+        action = interceptor_scheme_action(scheme)
+        if action == 1:
             return True
 
-        if scheme == "file":
+        if action == 2:
             info.block(True)
             return True
 

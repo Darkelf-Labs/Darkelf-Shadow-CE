@@ -1,6 +1,10 @@
 # darkelf_console.py
 
 import math
+from darkelf_native import (
+    NativeCommandHistory, NativeInspectorHistory, NativeNetworkCounts,
+    inspector_log_line, inspector_short_chain,
+)
 import json
 import time
 import traceback
@@ -143,7 +147,7 @@ class ConsoleWidget(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        self.history = []
+        self._history = NativeInspectorHistory()
         self.setReadOnly(True)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setMaximumBlockCount(5000)
@@ -171,33 +175,11 @@ class ConsoleWidget(QPlainTextEdit):
         text = safe_text(str(text))
         stamp = now_stamp()
 
-        prefixes = {
-            "system": "[SYSTEM]",
-            "info": "[INFO]",
-            "warn": "[WARN]",
-            "error": "[ERROR]",
-            "security": "[SECURITY]",
-            "quantum": "[QUANTUM]",
-            "miniai": "[MINIAI]",
-            "network": "[NETWORK]",
-            "js": "[JS]",
-            "cmd": ">",
-            "log": "[LOG]",
-        }
-
-        prefix = prefixes.get(level.lower(), "[LOG]")
-        line = f"{stamp} {prefix} {text}"
+        line = inspector_log_line(stamp, level, text)
 
         self.appendPlainText(line)
 
-        self.history.append(line)
-
-        # Prevent unlimited history growth
-        MAX_HISTORY = 2000
-
-        if len(self.history) > MAX_HISTORY:
-            self.history = self.history[-MAX_HISTORY:]
-
+        if self._history.append(line):
             self.setPlainText("\n".join(self.history))
 
         cursor = self.textCursor()
@@ -206,9 +188,13 @@ class ConsoleWidget(QPlainTextEdit):
 
         self.ensureCursorVisible()
 
+    @property
+    def history(self):
+        return self._history.snapshot()
+
     def clear_console(self):
         self.clear()
-        self.history.clear()
+        self._history.clear()
         self.log("Console cleared.", level="system")
 
 
@@ -230,8 +216,7 @@ class InputLine(QLineEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        self.command_history = []
-        self.history_index = -1
+        self._commands = NativeCommandHistory()
 
         self.setFont(QFont("Menlo", 11))
         self.setPlaceholderText("Enter a Darkelf command...")
@@ -255,32 +240,14 @@ class InputLine(QLineEdit):
         """)
 
     def remember(self, command: str):
-        command = command.strip()
-        if not command:
-            return
-
-        if not self.command_history or self.command_history[-1] != command:
-            self.command_history.append(command)
-
-        self.history_index = len(self.command_history)
+        self._commands.remember(command.strip())
 
     def keyPressEvent(self, event: QKeyEvent):
-        if event.key() == Qt.Key.Key_Up:
-            if self.command_history:
-                self.history_index = max(0, self.history_index - 1)
-                self.setText(self.command_history[self.history_index])
+        if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            command = self._commands.navigate(event.key() == Qt.Key.Key_Up)
+            if command is not None:
+                self.setText(command)
                 self.setCursorPosition(len(self.text()))
-            return
-
-        if event.key() == Qt.Key.Key_Down:
-            if self.command_history:
-                self.history_index = min(len(self.command_history), self.history_index + 1)
-
-                if self.history_index >= len(self.command_history):
-                    self.clear()
-                else:
-                    self.setText(self.command_history[self.history_index])
-                    self.setCursorPosition(len(self.text()))
             return
 
         super().keyPressEvent(event)
@@ -341,8 +308,7 @@ class DarkelfInspector(QWidget):
             },
         }
 
-        self._request_count = 0
-        self._blocked_count = 0
+        self._network_counts = NativeNetworkCounts()
 
         self.init_ui()
         self.applyAccent(self.accent_color)
@@ -554,8 +520,7 @@ class DarkelfInspector(QWidget):
     def _clear_network_log(self):
         self.network_log.clear()
 
-        self._request_count = 0
-        self._blocked_count = 0
+        self._network_counts.clear()
 
         self.net_total.setText("Requests: 0")
         self.net_blocked.setText("Blocked: 0")
@@ -1216,7 +1181,7 @@ class DarkelfInspector(QWidget):
 
             self.q_runtime.setText(runtime)
             self.q_health.setText(runtime)
-            self.q_chain_short.setText(self._short_chain(chain))
+            self.q_chain_short.setText(inspector_short_chain(safe_text(chain)))
             self.quantum_chain.setPlainText(chain if chain else "Unavailable")
 
             if status == "ACTIVE":
@@ -1315,18 +1280,18 @@ class DarkelfInspector(QWidget):
 
         self.network_log.appendPlainText(message)
 
-        self._request_count += 1
+        count = self._network_counts.request()
 
-        self.net_total.setText(f"Requests: {self._request_count}")
-        self.net_active.setText(f"Events: {self._request_count}")
+        self.net_total.setText(f"Requests: {count}")
+        self.net_active.setText(f"Events: {count}")
 
     def log_security_event(self, message, level="security"):
         self.console.log(message, level)
 
     def log_blocked_event(self, url="", reason="Blocked by Darkelf"):
-        self._blocked_count += 1
+        count = self._network_counts.block()
 
-        self.net_blocked.setText(f"Blocked: {self._blocked_count}")
+        self.net_blocked.setText(f"Blocked: {count}")
 
         self.log_network_event(f"{reason}: {url}")
 
@@ -1383,17 +1348,6 @@ class DarkelfInspector(QWidget):
                 )
 
         return None
-
-    def _short_chain(self, chain):
-        chain = safe_text(chain)
-
-        if not chain or chain.lower() == "none":
-            return "Unavailable"
-
-        if len(chain) > 42:
-            return chain[:42] + "..."
-
-        return chain
 
     def _pill_style(self, color):
         rgb = QColor(color)

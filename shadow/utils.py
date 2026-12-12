@@ -1,14 +1,14 @@
 # shadow/utils.py
 
 import os
-import re
 import secrets
 import time
 
 # PySide6 imports AFTER Chromium flags are set
 from PySide6.QtCore import QUrl
+from darkelf_native import download_compose_filename
 from darkelf_native import is_domain as _native_is_domain
-from darkelf_native import strip_tracking_query
+from darkelf_native import chromium_startup_flags, download_filename_parts, strip_tracking_query
 
 
 def is_domain(host: str, domain: str) -> bool:
@@ -33,15 +33,9 @@ def _safe_download_dir() -> str:
 
 
 def _randomized_filename(suggested: str) -> str:
-    suggested = (suggested or "download").strip()
-    suggested = re.sub(r"[^A-Za-z0-9._-]+", "_", suggested)[:120] or "download"
-
-    base, ext = os.path.splitext(suggested)
+    base, ext = download_filename_parts(suggested or "download")
     token = secrets.token_hex(6)
-
-    base = base[:60] or "download"
-    ext = ext[:12]
-    return f"{base}_{token}{ext}"
+    return download_compose_filename(base, ext, token)
 
 
 # ===================== URL Sanitization =====================
@@ -107,12 +101,4 @@ DUCK_LITE_HTTPS = "https://duckduckgo.com/lite/"
 
 
 def apply_chromium_flags():
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
-        "--disable-sync "
-        "--metrics-recording-only "
-        "--no-first-run "
-        "--disable-breakpad "
-        "--autoplay-policy=no-user-gesture-required "
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp "
-        "--enforce-webrtc-ip-permission-check "
-    )
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = chromium_startup_flags()

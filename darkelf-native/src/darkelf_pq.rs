@@ -25,3 +25,41 @@ pub fn pq_derive<'py>(
     expand.update(info);
     Ok(PyBytes::new(py, &expand.finalize().into_bytes()))
 }
+
+#[pyfunction]
+pub fn pq_fingerprint_native(
+    url: &[u8],
+    parts: Vec<Vec<u8>>,
+    bucket: &[u8],
+    seed: &[u8],
+) -> String {
+    let mut hash = Sha3_512::new();
+    hash.update(url);
+    for part in parts {
+        hash.update(part);
+    }
+    hash.update(bucket);
+    hash.update(seed);
+    format!("{:x}", hash.finalize())
+}
+
+#[pyfunction]
+pub fn pq_chain_native<'py>(
+    py: Python<'py>,
+    seed: &[u8],
+    url: &[u8],
+    counter: u64,
+) -> Bound<'py, PyBytes> {
+    let mut hash = Sha3_512::new();
+    hash.update(seed);
+    hash.update(url);
+    hash.update(counter.to_be_bytes());
+    PyBytes::new(py, &hash.finalize())
+}
+
+#[pyfunction]
+pub fn pq_canvas_seed_native(seed: &[u8]) -> u32 {
+    seed.iter()
+        .take(4)
+        .fold(0u32, |acc, &byte| (acc << 8) | u32::from(byte))
+}

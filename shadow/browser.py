@@ -4,12 +4,10 @@
 
 import json
 import sys
-import re
 import secrets
 import http.client
 
 from urllib.parse import (
-    quote_plus,
     urlparse,
     urljoin,
     parse_qsl,
@@ -17,9 +15,12 @@ from urllib.parse import (
     urlunparse,
 )
 
+from darkelf_native import NativeBookmarks, navigation_target
 from shiboken6 import isValid
 
 # --- Qt Core ---
+from darkelf_native import NativeBrowserState, NativeTabState, dispatch_navigation, tab_close_index, tab_cycle_index
+
 from PySide6.QtCore import (
     Qt,
     QUrl,
@@ -68,7 +69,7 @@ from shadow.browser_downloads import (
 )
 
 from shadow.browser_page import HardenedWebPage
-from shadow.browser_homepage import HOMEPAGE
+from darkelf_native import homepage_render
 
 from shadow.browser_ui import BrowserUIMixin
 from shadow.browser_features import BrowserFeaturesMixin
@@ -78,15 +79,6 @@ from shadow.window_corners import rounded_window_region, apply_macos_window_corn
 # --------------------------------------------------
 # Homepage Themes
 # --------------------------------------------------
-
-HOMEPAGE_THEMES = {
-    "Aurora": ("#6D28D9", "#A855F7", "#14B8A6"),
-    "Nebula": ("#0A2A66", "#0050B3", "#7C3AED"),
-    "Void": ("#050505", "#121212", "#2B2B2B"),
-    "Matrix": ("#003A1A", "#00AA44", "#00FF66"),
-    "Circuit": ("#032D4B", "#0E7490", "#22D3EE"),
-    "Graded": ("#1F2937", "#475569", "#9CA3AF"),
-}
 
 
 def force_youtube_locale(url: str) -> str:
@@ -121,18 +113,30 @@ def force_youtube_locale(url: str) -> str:
 
 
 class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
+    @property
+    def accent_color(self):
+        return self._native_browser_state.accent_color
+
+    @accent_color.setter
+    def accent_color(self, value):
+        self._native_browser_state.accent_color = value
+
+    @property
+    def homepage_theme(self):
+        return self._native_browser_state.homepage_theme
+
+    @homepage_theme.setter
+    def homepage_theme(self, value):
+        self._native_browser_state.homepage_theme = value
+
     def __init__(self, profile, mini_ai, engine):
         super().__init__()
 
-        self.accent_color = "#A855F7"
+        self._native_browser_state = NativeBrowserState()
 
-        self.homepage_theme = ""
+        from .native_window import configure_window
 
-        self.setWindowTitle("")
-        self.setWindowFlag(Qt.FramelessWindowHint, True)
-        self.unsetCursor()
-        self.resize(1200, 800)
-        self.setMinimumSize(650, 440)
+        configure_window(self)
         self._window_corner_radius = 13
         self.setMenuWidget(ShadowTitleBar(self))
 
@@ -169,7 +173,8 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         # -----------------------------
         # Session Bookmarks
         # -----------------------------
-        self.bookmarks = []
+        self._bookmarks = NativeBookmarks()
+        self._bookmark_icons = {}
 
         # -----------------------------
         # TABS
@@ -334,33 +339,9 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             view.reload()
 
     def on_url_entered(self):
-        text = self.addr.text().strip()
-
-        if not text:
+        url = navigation_target(self.addr.text(), DUCK_LITE_HTTPS)
+        if url is None:
             return
-
-        has_scheme = re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", text) is not None
-
-        looks_like_domain = re.match(r"^[\w.-]+\.[A-Za-z]{2,}(/|$)", text) is not None
-
-        looks_like_ip_or_local = (
-            re.match(
-                r"^(localhost|(?:\d{1,3}\.){3}\d{1,3})"
-                r"(:\d+)?(/|$)?$",
-                text,
-            )
-            is not None
-        )
-
-        if has_scheme:
-            url = text
-
-        elif looks_like_domain or looks_like_ip_or_local:
-            url = "https://" + text
-
-        else:
-            base = DUCK_LITE_HTTPS
-            url = base + "?q=" + quote_plus(text)
 
         # Sanitize URL
         url = sanitize_url_clearurls(url)
@@ -372,7 +353,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         view = self.tabs.currentWidget()
 
         if view is not None:
-            view.load(QUrl(url))
+            dispatch_navigation(url, lambda target: view.load(QUrl(target)))
         else:
             # Only create a tab if no tab currently exists
             self._add_tab(url=url)
@@ -728,7 +709,9 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
     def _hide_link_preview(self, view):
         if view is None or not isValid(view):
             return
-        view._darkelf_link_url = ""
+        state = getattr(view, "_native_tab_state", None)
+        if state is not None:
+            state.link_url = ""
         label = getattr(view, "_darkelf_link_preview", None)
         if label is not None and isValid(label):
             label.hide()
@@ -757,7 +740,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             and ord(char) != 127
             and char not in "\u061c\u200e\u200f\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
         )
-        view._darkelf_link_url = target
+        view._native_tab_state.link_url = target
         self._position_link_preview(view)
 
     def _position_link_preview(self, view):
@@ -766,7 +749,8 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         label = getattr(view, "_darkelf_link_preview", None)
         if label is None or not isValid(label):
             return
-        target = getattr(view, "_darkelf_link_url", "")
+        state = getattr(view, "_native_tab_state", None)
+        target = state.link_url if state is not None else ""
         available = min(700, view.width() - 16)
         if not target or available < 40 or view is not self.current_view():
             label.hide()
@@ -824,7 +808,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         """)
         preview.hide()
         view._darkelf_link_preview = preview
-        view._darkelf_link_url = ""
+        view._native_tab_state = NativeTabState()
         page.linkHovered.connect(lambda target, v=view: self._update_link_preview(v, target))
         page.loadStarted.connect(lambda v=view: self._hide_link_preview(v))
 
@@ -929,11 +913,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         view.urlChanged.connect(lambda _, v=view: self.update_tab_icon(v))
 
         if home:
-            bg1, bg2, bg3 = HOMEPAGE_THEMES.get(self.homepage_theme, HOMEPAGE_THEMES["Nebula"])
-
-            html = (
-                HOMEPAGE.replace("ACCENT_COLOR", self.accent_color).replace("BG1", bg1).replace("BG2", bg2).replace("BG3", bg3)
-            )
+            html = homepage_render(self.homepage_theme, self.accent_color, False)
 
             view.setHtml(html)
             view._is_homepage = True
@@ -942,13 +922,13 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
 
         elif url and url.startswith("view-source:"):
             real_url = url.replace("view-source:", "")
-            view.load(QUrl(real_url))
+            dispatch_navigation(real_url, lambda target: view.load(QUrl(target)))
             view.page().toHtml(lambda html: self._show_source_tab(html))
 
         else:
             target_url = url or "https://duckduckgo.com/lite/"
             target_url = force_youtube_locale(target_url)
-            view.load(QUrl(target_url))
+            dispatch_navigation(target_url, lambda target: view.load(QUrl(target)))
 
             # ---- Accent Color Injection ----
 
@@ -1037,10 +1017,8 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             self._show_source_tab(f"Unable to load source\n\n{e}")
 
     def close_tab(self, idx=None):
+        idx = tab_close_index(self.tabs.count(), self.tabs.currentIndex(), idx)
         if idx is None:
-            idx = self.tabs.currentIndex()
-
-        if idx < 0:
             return
 
         w = self.tabs.widget(idx)
@@ -1077,22 +1055,22 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         self.debounce_cleanup()
 
     def next_tab(self):
-        count = self.tabs.count()
-        if count <= 1:
+        idx = tab_cycle_index(self.tabs.count(), self.tabs.currentIndex(), True)
+        if idx is None:
             return
 
-        self.tabs.setCurrentIndex((self.tabs.currentIndex() + 1) % count)
+        self.tabs.setCurrentIndex(idx)
 
         v = self.current_view()
         if v:
             v.setFocus()
 
     def prev_tab(self):
-        count = self.tabs.count()
-        if count <= 1:
+        idx = tab_cycle_index(self.tabs.count(), self.tabs.currentIndex(), False)
+        if idx is None:
             return
 
-        self.tabs.setCurrentIndex((self.tabs.currentIndex() - 1) % count)
+        self.tabs.setCurrentIndex(idx)
 
         v = self.current_view()
         if v:
@@ -1192,9 +1170,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         if not v:
             return
 
-        bg1, bg2, bg3 = HOMEPAGE_THEMES.get(self.homepage_theme, HOMEPAGE_THEMES["Nebula"])
-
-        html = HOMEPAGE.replace("ACCENT_COLOR", self.accent_color).replace("BG1", bg1).replace("BG2", bg2).replace("BG3", bg3)
+        html = homepage_render(self.homepage_theme, self.accent_color, False)
 
         v.setHtml(html)
         v._is_homepage = True
@@ -1204,14 +1180,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             view = self.tabs.widget(i)
 
             if getattr(view, "_is_homepage", False):
-                bg1, bg2, bg3 = HOMEPAGE_THEMES.get(self.homepage_theme, HOMEPAGE_THEMES["Aurora"])
-
-                html = (
-                    HOMEPAGE.replace("ACCENT_COLOR", self.accent_color)
-                    .replace("BG1", bg1)
-                    .replace("BG2", bg2)
-                    .replace("BG3", bg3)
-                )
+                html = homepage_render(self.homepage_theme, self.accent_color, True)
 
                 view.setHtml(html)
 

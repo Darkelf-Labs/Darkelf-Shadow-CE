@@ -1,3 +1,5 @@
+from darkelf_native import NativeDownloadState
+
 from PySide6.QtWidgets import (
     QWidget,
     QLabel,
@@ -12,14 +14,12 @@ from PySide6.QtWidgets import (
 
 from PySide6.QtGui import QColor
 
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
-
-
 class DownloadItem(QWidget):
     def __init__(self, download):
         super().__init__()
 
         self.download = download
+        self._native_state = NativeDownloadState()
 
         layout = QHBoxLayout(self)
 
@@ -42,31 +42,25 @@ class DownloadItem(QWidget):
         total = self.download.totalBytes()
         received = self.download.receivedBytes()
 
-        if total <= 0:
+        percent = self._native_state.update(received, total)
+        if percent is None:
             # Unknown file size → show animated busy bar
             self.progress.setRange(0, 0)
         else:
-            percent = int((received / total) * 100)
             self.progress.setRange(0, 100)
             self.progress.setValue(percent)
 
     def handle_state(self, state):
 
-        if state == QWebEngineDownloadRequest.DownloadCompleted:
+        label = self._native_state.transition(state.value)
+        if label == "Done":
             self.progress.setValue(100)
-            self.cancel.setText("Done")
-
-        elif state == QWebEngineDownloadRequest.DownloadCancelled:
-            self.cancel.setText("Remove")
-
-        elif state == QWebEngineDownloadRequest.DownloadInterrupted:
-            self.cancel.setText("Failed")
+        if label is not None:
+            self.cancel.setText(label)
 
     def _handle_click(self):
-
-        state = self.download.state()
-
-        if state == QWebEngineDownloadRequest.DownloadInProgress:
+        self._native_state.transition(self.download.state().value)
+        if self._native_state.should_cancel():
             self.download.cancel()
         else:
             self.setParent(None)
