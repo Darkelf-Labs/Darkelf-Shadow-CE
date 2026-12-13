@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from PySide6.QtGui import QColor
 
+
 class DownloadItem(QWidget):
     def __init__(self, download):
         super().__init__()

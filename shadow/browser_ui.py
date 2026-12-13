@@ -1023,7 +1023,6 @@ class BrowserUIMixin:
 
     def bookmark_current_page(self):
 
-
         browser = self.current_view()
 
         if browser is None:

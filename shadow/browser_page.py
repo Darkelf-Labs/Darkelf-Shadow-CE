@@ -13,6 +13,7 @@ from darkelf_native import (
 
 from shadow.browser_icons import detect_nav_platform
 from shadow.script_runtime import install_anti_adblock
+from shadow.compatibility_runtime import install_compatibility
 
 
 from PySide6.QtWebEngineCore import (
@@ -168,6 +169,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_darkelf_letterboxing()
         self.hw_concurrency_spoof = secrets.choice([2, 4, 6, 8])
         self.inject_all_scripts()
+        install_compatibility(self)
 
     # ============================================================
     # WEBAUTHN / PASSKEY UX

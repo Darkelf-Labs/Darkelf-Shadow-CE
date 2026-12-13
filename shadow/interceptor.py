@@ -243,7 +243,9 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
 
         # Native locale policy; Qt retains query encoding and redirect ownership.
         region = interceptor_locale_region(
-            scheme, host, qurl.path(),
+            scheme,
+            host,
+            qurl.path(),
             info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame,
         )
         if region is not None:
@@ -365,6 +367,23 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
                 first_party_host=fp_host,
                 request_path=qurl.path(),
             ):
+                if (
+                    scheme in ("http", "https")
+                    and req_type in {"script", "stylesheet", "image"}
+                    and bytes(info.requestMethod()) == b"GET"
+                    and fp_host
+                    and not any(
+                        is_domain(h, d)
+                        for h in (host, fp_host)
+                        for d in ("youtube.com", "youtu.be", "googlevideo.com", "ytimg.com")
+                    )
+                ):
+                    replacement = self.engine.replacement_resource(
+                        host, req_type, qurl.path(QUrl.ComponentFormattingOption.FullyEncoded)
+                    )
+                    if replacement:
+                        info.redirect(QUrl(replacement))
+                        return
                 # Blocking remains fully active; routine per-resource block logs
                 # are intentionally silent to keep the UI/request thread responsive.
                 info.block(True)
@@ -529,6 +548,25 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
 
         if not qurl.hasQuery():
             return False
+
+        # Experimental subscription rules: only GET top-level HTTP(S), never YouTube.
+        if (
+            os.environ.get("DARKELF_REMOVEPARAM") == "1"
+            and self.engine is not None
+            and bytes(info.requestMethod()) == b"GET"
+            and qurl.scheme() in ("http", "https")
+            and not any(is_domain(qurl.host(), d) for d in ("youtube.com", "youtu.be", "googlevideo.com"))
+        ):
+            original = qurl.query(QUrl.ComponentFormattingOption.FullyEncoded)
+            cleaned = self.engine.clean_tracking_query(qurl.host(), original)
+            if cleaned != original:
+                clean_url = QUrl(qurl)
+                if cleaned:
+                    clean_url.setQuery(cleaned, QUrl.ParsingMode.StrictMode)
+                else:
+                    clean_url.setQuery("")
+                info.redirect(clean_url)
+                return True
 
         query = QUrlQuery(qurl)
         modified = False

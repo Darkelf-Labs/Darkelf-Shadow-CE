@@ -1,4 +1,5 @@
 """Configure a borrowed main window through the local native Qt shim."""
+
 import os
 from pathlib import Path
 

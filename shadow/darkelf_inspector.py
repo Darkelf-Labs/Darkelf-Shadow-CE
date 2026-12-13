@@ -2,8 +2,11 @@
 
 import math
 from darkelf_native import (
-    NativeCommandHistory, NativeInspectorHistory, NativeNetworkCounts,
-    inspector_log_line, inspector_short_chain,
+    NativeCommandHistory,
+    NativeInspectorHistory,
+    NativeNetworkCounts,
+    inspector_log_line,
+    inspector_short_chain,
 )
 import json
 import time

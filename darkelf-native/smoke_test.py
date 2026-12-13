@@ -1,3 +1,4 @@
+import os
 from collections import deque as _window_deque
 import hashlib as _rc7_hashlib
 import tempfile
@@ -293,7 +294,7 @@ with tempfile.TemporaryDirectory() as _dir:
     _compiled, _hit = n.load_merged_cache(str(_path), _urls, _texts)
     if _hit or _compiled != n.compile_filterlists(_texts):
         raise RuntimeError("RC8 initial merge mismatch")
-    _digest = _rc7_hashlib.sha256(b"darkelf-merge-v3-native\0")
+    _digest = _rc7_hashlib.sha256(b"darkelf-merge-v6-native\0")
     for _value in _urls + _texts:
         _encoded = _value.encode("utf-8")
         _digest.update(len(_encoded).to_bytes(8, "big"))
@@ -495,3 +496,56 @@ for _now in [0.0] * 3600 + [1.0, 2.0, 1.5, 4.0]:
     if _windows.request_count(_now) != len(_req):
         raise RuntimeError("Request window mismatch")
 print("Darkelf Native 1.5.0 anomaly window parity passed")
+
+# Filter compatibility regression checks (also active under python -O).
+for modifier in ("rewrite=blank", "method=POST", "to=other.test", "match-case", "popup"):
+    for prefix in ("", "@@"):
+        rule = prefix + "||ads.test^$" + modifier
+        if rule in n.compile_filterlists([rule]) or len(n.NativeFilterEngine(rule)) != 0:
+            raise RuntimeError("Unsupported modifier survived: " + rule)
+engine = n.NativeFilterEngine("||ads.test^$xhr,3p,domain=site.test|~excluded.site.test")
+for host, kind, third, expected in (
+    ("site.test", "xmlhttprequest", True, True),
+    ("site.test", "image", True, False),
+    ("site.test", "xmlhttprequest", False, False),
+    ("excluded.site.test", "xmlhttprequest", True, False),
+):
+    if engine.evaluate("https://ads.test/a", host, kind, third)[0] != expected:
+        raise RuntimeError("Filter alias/domain regression")
+
+# Native startup policy: explicit checks also run under python -O.
+if any(flag in n.chromium_startup_flags().split() for flag in ("--disable-http2", "--disable-quic")):
+    raise RuntimeError("Networking defaults unexpectedly restricted")
+flags = n.configure_chromium_flags("--disable-http2 --disable-quic --disable-http2 --disable-quic", False).split()
+if flags.count("--disable-http2") != 1 or flags.count("--disable-quic") != 1 or len(flags) != 9:
+    raise RuntimeError("Native default flag regression")
+if "--disable-http2" in n.configure_chromium_flags("", True).split():
+    raise RuntimeError("HTTP/2 opt-out regression")
+for bad in ("--no-sandbox", "--ignore-certificate-errors", "--disable-web-security"):
+    try:
+        n.configure_chromium_flags(bad, False)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("Unsafe flag accepted: " + bad)
+# The native initializer uses Python's os.environ directly; no child process needed.
+keys = ("QTWEBENGINE_CHROMIUM_FLAGS", "DARKELF_HTTP2")
+saved = {key: os.environ.get(key) for key in keys}
+try:
+    for mode in (None, "auto", "enabled", "disabled"):
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = ""
+        os.environ.pop("DARKELF_HTTP2", None)
+        if mode is not None:
+            os.environ["DARKELF_HTTP2"] = mode
+        flags = n.initialize_chromium_flags()
+        if flags != os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] or ("--disable-http2" in flags.split()) != (mode == "disabled"):
+            raise RuntimeError("Native startup environment regression")
+        if "--disable-quic" in flags.split():
+            raise RuntimeError("QUIC unexpectedly disabled")
+finally:
+    for key, value in saved.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+print("Native 4.6.2 startup policy checks passed")

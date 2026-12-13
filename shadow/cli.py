@@ -5,7 +5,7 @@ from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 from darkelf_native import startup_accept_language, startup_url, startup_web_settings
-from shadow.utils import apply_chromium_flags
+from darkelf_native import initialize_chromium_flags
 
 
 def _is_native_darkelf_app():
@@ -53,7 +53,7 @@ def _is_native_darkelf_app():
 
 
 def main():
-    apply_chromium_flags()
+    initialize_chromium_flags()
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QPalette, QColor
     from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings, QWebEngineScript

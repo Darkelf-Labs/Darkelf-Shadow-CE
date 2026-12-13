@@ -5,6 +5,16 @@ use crate::{
 };
 use pyo3::prelude::*;
 
+fn precedence(rule: &Rule, advanced: bool) -> u8 {
+    if advanced && rule.important {
+        0
+    } else if rule.exception {
+        1
+    } else {
+        2
+    }
+}
+
 #[pyclass]
 pub struct NativeFilterEngine {
     rules: Vec<Rule>,
@@ -21,7 +31,9 @@ impl NativeFilterEngine {
                 rules.push(rule);
             }
         }
-        rules.sort_by_key(|r| !r.exception);
+        // Preserve stable 4.6 ordering unless explicitly testing precedence.
+        let advanced = std::env::var("DARKELF_ADVANCED_PRECEDENCE").as_deref() == Ok("1");
+        rules.sort_by_key(|r| precedence(r, advanced));
         let index = Index::build(&rules).map_err(pyo3::exceptions::PyValueError::new_err)?;
         Ok(Self { rules, index })
     }

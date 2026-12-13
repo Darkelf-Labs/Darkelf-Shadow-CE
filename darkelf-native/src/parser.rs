@@ -2,6 +2,11 @@ use crate::rules::{Pattern, Rule, type_bit};
 use pyo3::prelude::*;
 
 const UNSUPPORTED: &[&str] = &[
+    "rewrite",
+    "method",
+    "to",
+    "match-case",
+    "popup",
     "permissions",
     "csp",
     "redirect",
@@ -82,8 +87,8 @@ pub fn parse(line: &str) -> PyResult<Option<Rule>> {
         }
         match key {
             "domain" => domain = Some(value),
-            "third-party" => third = true,
-            "~third-party" => first = true,
+            "third-party" | "3p" | "~1p" => third = true,
+            "~third-party" | "1p" | "~3p" => first = true,
             _ => {
                 if let Some(t) = key.strip_prefix('~') {
                     excluded |= type_bit(t);
@@ -156,6 +161,7 @@ pub fn parse(line: &str) -> PyResult<Option<Rule>> {
     Ok(Some(Rule {
         raw: raw.into(),
         exception,
+        important: !exception && options.split(',').any(|o| o.trim() == "important"),
         pattern,
         token,
         allow,

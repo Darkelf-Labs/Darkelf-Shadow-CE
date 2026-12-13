@@ -9,6 +9,7 @@ pub enum Pattern {
 pub struct Rule {
     pub raw: String,
     pub exception: bool,
+    pub important: bool,
     pub pattern: Pattern,
     pub token: Option<String>,
     pub allow: Vec<String>,
@@ -21,10 +22,10 @@ pub struct Rule {
 pub fn type_bit(name: &str) -> u16 {
     match name {
         "script" => 1 << 0,
-        "xmlhttprequest" => 1 << 1,
+        "xmlhttprequest" | "xhr" => 1 << 1,
         "subdocument" => 1 << 2,
         "image" => 1 << 3,
-        "stylesheet" => 1 << 4,
+        "stylesheet" | "css" => 1 << 4,
         "font" => 1 << 5,
         "media" => 1 << 6,
         "ping" => 1 << 7,

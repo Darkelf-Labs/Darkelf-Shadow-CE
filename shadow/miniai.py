@@ -292,7 +292,6 @@ class DarkelfMiniAISentinel:
 
         parsed, domain, path, query, fragment = self._safe_parse_url(url_norm_l)
 
-
         event = {
             "url": url_norm_l,
             "timestamp": now,
@@ -338,15 +337,21 @@ class DarkelfMiniAISentinel:
         trusted_domain = any(self._domain_matches(domain, d) for d in self.trusted_cdn_domains)
         is_static_asset = any(path.endswith(ext) for ext in self.static_extensions)
         threats, risk = self._native_state.classify_anomaly(
-            (last1s, len(self.redirects)), (self.anomaly_threshold, self.flood_threshold),
-            trusted_domain or is_static_asset, event["risk_level"]
+            (last1s, len(self.redirects)),
+            (self.anomaly_threshold, self.flood_threshold),
+            trusted_domain or is_static_asset,
+            event["risk_level"],
         )
         event["threats"].extend(threats)
         event["risk_level"] = risk
 
         self._native_state.record_event(
-            event["url"], event["timestamp"], event["datetime"],
-            event["threats"], event["risk_level"], event.get("upgrade_to"),
+            event["url"],
+            event["timestamp"],
+            event["datetime"],
+            event["threats"],
+            event["risk_level"],
+            event.get("upgrade_to"),
         )
 
         # -------------------------
@@ -385,8 +390,12 @@ class DarkelfMiniAISentinel:
         }
 
         self._native_state.record_event(
-            event["url"], event["timestamp"], event["datetime"],
-            event["threats"], event["risk_level"], event.get("upgrade_to"),
+            event["url"],
+            event["timestamp"],
+            event["datetime"],
+            event["threats"],
+            event["risk_level"],
+            event.get("upgrade_to"),
         )
 
         print(f"[MiniAI] 🔒 HTTP upgraded: {url[:60]} → {https_url[:60]}")
@@ -394,9 +403,7 @@ class DarkelfMiniAISentinel:
     # Expanded statistics/report as passive mode
     def get_statistics(self):
 
-        return self._native_state.statistics(
-            time.time() - self.session_start, self.lockdown_threshold, self.fingerprint_apis
-        )
+        return self._native_state.statistics(time.time() - self.session_start, self.lockdown_threshold, self.fingerprint_apis)
 
     def get_threat_report(self):
         stats = self.get_statistics()

@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 from PySide6.QtCore import QUrl
 from darkelf_native import (
     NativeFilterEngine,
+    RemoveParamEngine,
+    RedirectEngine,
     CosmeticEngine,
     cache_needs_refresh,
     load_merged_cache,
@@ -16,6 +18,7 @@ from darkelf_native import (
     subscription_fetch_batch,
     subscription_unique_urls,
 )
+
 
 def _ascii(host):
     return host.lower().strip(".").encode("idna").decode("ascii")
@@ -75,7 +78,10 @@ DARKELF_COMPILED_FILTER = os.path.join(
 )
 
 # How often to refresh lists (seconds)
-EASYLIST_REFRESH_EVERY = 24 * 60 * 60  # 24h
+EASYLIST_REFRESH_EVERY = 24 * 60 * 60  # Default for custom subscriptions.
+SUBSCRIPTION_REFRESH = {
+    url: (6 if "uBlockOrigin/uAssets/" in url else 24 if "fanboy" in url else 12) * 3600 for url in EASYLIST_URLS
+}
 
 # Hard cap on a single downloaded list (protects against
 # malicious or corrupted filter mirrors exhausting memory).
@@ -96,6 +102,8 @@ def _safe_host(u: str) -> str:
 
 class NativeFilterRuntime:
     def __init__(self):
+        self._removeparam = None
+        self._redirect = None
         self._native_engine = None
         self._native_cosmetic = None
         self.network_rules = range(0)
@@ -105,8 +113,8 @@ class NativeFilterRuntime:
     def _cache_path_for_url(self, url: str) -> str:
         return os.path.join(EASYLIST_CACHE_DIR, subscription_cache_name(url))
 
-    def _should_refresh(self, path):
-        return cache_needs_refresh(path, EASYLIST_REFRESH_EVERY)
+    def _should_refresh(self, path, url=None):
+        return cache_needs_refresh(path, SUBSCRIPTION_REFRESH.get(url, EASYLIST_REFRESH_EVERY))
 
     @staticmethod
     def _is_private_host(host: str) -> bool:
@@ -128,7 +136,7 @@ class NativeFilterRuntime:
 
     def _subscription_plan(self, url):
         path = self._cache_path_for_url(url)
-        refresh = self._should_refresh(path)
+        refresh = self._should_refresh(path, url)
         allowed = True
         if refresh:
             try:
@@ -156,9 +164,17 @@ class NativeFilterRuntime:
                 progress(value, message)
 
         started = time.perf_counter()
-        refresh_count = sum(self._should_refresh(self._cache_path_for_url(url)) for url in subscription_unique_urls(urls))
+        refresh_count = sum(self._should_refresh(self._cache_path_for_url(url), url) for url in subscription_unique_urls(urls))
         stage(52, (f"Refreshing {refresh_count} filter lists..." if refresh_count else "Reading cached filter lists..."))
         texts = self.fetch_lists(urls)
+        if os.environ.get("DARKELF_REMOVEPARAM") == "1":
+            self._removeparam = RemoveParamEngine(texts)
+            print(f"[Darkelf] Experimental removeparam: {len(self._removeparam)} rules")
+        else:
+            self._removeparam = None
+        self._redirect = RedirectEngine(texts) if os.environ.get("DARKELF_REDIRECT") == "1" else None
+        if self._redirect is not None:
+            print(f"[Darkelf] Experimental redirect: {len(self._redirect)} rules")
         fetched = time.perf_counter()
 
         stage(56, "Checking merged filter cache...")
@@ -183,6 +199,16 @@ class NativeFilterRuntime:
             f"[Darkelf] Compiled filter ready: {len(self.network_rules)} network rules, "
             f"{len(self._native_cosmetic)} cosmetic rules"
         )
+
+    def replacement_resource(self, host, kind, path=None):
+        if self._redirect is None:
+            return None
+        return self._redirect.replacement(host, kind, True, path)
+
+    def clean_tracking_query(self, host, query, third_party=None):
+        if self._removeparam is None:
+            return query
+        return self._removeparam.clean(host, query, third_party)
 
     def should_block(
         self,

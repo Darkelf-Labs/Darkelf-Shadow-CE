@@ -276,7 +276,6 @@ class BrowserFeaturesMixin:
         if getattr(self, "bookmark_cards", None) is None:
             return
 
-
         while self.bookmark_cards.count():
             item = self.bookmark_cards.takeAt(0)
 
@@ -505,7 +504,6 @@ class BrowserFeaturesMixin:
     # ------------------------------------------------
 
     def add_bookmark(self):
-
 
         view = self.current_view()
 

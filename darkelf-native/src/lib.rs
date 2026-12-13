@@ -5,6 +5,7 @@ mod browser_services;
 mod browser_state;
 mod browser_storage;
 mod browser_utils;
+mod filter_updates;
 mod homepage;
 mod inspector_state;
 mod navigation;
@@ -19,8 +20,13 @@ mod qt_shim;
 mod qt_toolbar_bridge;
 mod qt_widget_bridge;
 mod qt_window_bridge;
+mod resource_registry;
+mod scriptlet_parser;
+mod scriptlet_registry;
 mod service_state;
+mod site_compatibility;
 mod tab_state;
+mod youtube_compat;
 use pyo3::prelude::*;
 mod anti_adblock;
 mod cache;
@@ -43,6 +49,9 @@ mod miniai;
 mod parser;
 mod policy;
 mod pq_session;
+mod procedural;
+mod redirect;
+mod removeparam;
 mod request_policy;
 mod rules;
 mod script_runtime;
@@ -54,10 +63,35 @@ mod url_policy;
 mod video_adblock;
 #[pymodule]
 fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(
+        scriptlet_registry::compatibility_scriptlets,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        resource_registry::compatibility_resource,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        site_compatibility::compatibility_site_policy,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(filter_updates::compatibility_update, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        youtube_compat::youtube_compatibility_class,
+        m
+    )?)?;
+
     m.add_class::<service_state::NativeBookmarks>()?;
     m.add_class::<service_state::NativeDownloadState>()?;
     m.add_class::<matcher::TokenMatcher>()?;
     m.add_class::<engine::NativeFilterEngine>()?;
+    m.add_class::<removeparam::RemoveParamEngine>()?;
+    m.add_class::<redirect::RedirectEngine>()?;
+    m.add_function(wrap_pyfunction!(procedural::procedural_rules, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        scriptlet_registry::expanded_scriptlets,
+        m
+    )?)?;
     m.add_class::<cosmetic::CosmeticEngine>()?;
     m.add_function(wrap_pyfunction!(domains::registrable_domain, m)?)?;
     m.add_function(wrap_pyfunction!(domains::third_party_check, m)?)?;
@@ -188,6 +222,14 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(application_core::startup_url, m)?)?;
     m.add_function(wrap_pyfunction!(
         application_core::chromium_startup_flags,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        application_core::configure_chromium_flags,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        application_core::initialize_chromium_flags,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(application_core::startup_web_settings, m)?)?;

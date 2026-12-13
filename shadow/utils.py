@@ -4,11 +4,10 @@ import os
 import secrets
 import time
 
-# PySide6 imports AFTER Chromium flags are set
 from PySide6.QtCore import QUrl
 from darkelf_native import download_compose_filename
 from darkelf_native import is_domain as _native_is_domain
-from darkelf_native import chromium_startup_flags, download_filename_parts, strip_tracking_query
+from darkelf_native import download_filename_parts, strip_tracking_query
 
 
 def is_domain(host: str, domain: str) -> bool:
@@ -96,9 +95,3 @@ BOOTUP_CANVAS_SEED = secrets.randbits(32) & 0xFFFFFFFF
 # ===================== Search Endpoints =====================
 
 DUCK_LITE_HTTPS = "https://duckduckgo.com/lite/"
-
-# ===================== Chromium Flags (SAFE INIT) =====================
-
-
-def apply_chromium_flags():
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = chromium_startup_flags()

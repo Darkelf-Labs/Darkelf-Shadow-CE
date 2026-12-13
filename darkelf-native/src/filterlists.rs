@@ -1,6 +1,11 @@
 use pyo3::prelude::*;
 use std::collections::{BTreeMap, HashSet};
 const UNSUPPORTED: &[&str] = &[
+    "rewrite",
+    "method",
+    "to",
+    "match-case",
+    "popup",
     "permissions",
     "csp",
     "redirect",
