@@ -1,3 +1,4 @@
+import os
 import sys
 import platform
 import plistlib
@@ -53,6 +54,14 @@ def _is_native_darkelf_app():
 
 
 def main():
+    # Keep installed and source entry points consistent; preserve explicit overrides.
+    os.environ.setdefault("DARKELF_COMPATIBILITY_PREVIEW", "1")
+    os.environ.setdefault("DARKELF_ADVANCED_PRECEDENCE", "1")
+    os.environ.setdefault("DARKELF_REMOVEPARAM", "1")
+    os.environ.setdefault("DARKELF_REDIRECT", "1")
+    os.environ.setdefault("DARKELF_PROCEDURAL", "1")
+    os.environ.setdefault("DARKELF_DYNAMIC_PROCEDURAL", "0")
+    os.environ.setdefault("DARKELF_EXPANDED_SCRIPTLETS", "0")
     initialize_chromium_flags()
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QPalette, QColor

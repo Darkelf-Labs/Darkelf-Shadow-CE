@@ -127,6 +127,12 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+      - name: Audit Rust dependencies
+        working-directory: darkelf-native
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
       - name: Build native wheel
         working-directory: darkelf-native
         run: |
@@ -147,9 +153,7 @@ jobs:
           export EXPECTED_NATIVE_VERSION=$(python -c \
             'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
 
-          cp darkelf-native/smoke_test.py \
-            "$RUNNER_TEMP/darkelf_smoke_test.py"
-
+          # Preserve source-relative imports used by the compatibility tests.
           cd "$RUNNER_TEMP"
 
           python - <<'PY'
@@ -167,8 +171,11 @@ jobs:
           print(darkelf_native.__file__)
           PY
 
-          python darkelf_smoke_test.py
-          python -O darkelf_smoke_test.py
+          for test in smoke_test.py compatibility_smoke.py precedence_smoke.py \
+            removeparam_smoke.py redirect_smoke.py procedural_smoke.py scriptlet_isolation_smoke.py; do
+            python "$GITHUB_WORKSPACE/darkelf-native/$test"
+            python -O "$GITHUB_WORKSPACE/darkelf-native/$test"
+          done
 
       - name: Upload validated native wheel
         uses: actions/upload-artifact@v4

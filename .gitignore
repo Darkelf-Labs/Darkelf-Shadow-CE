@@ -58,9 +58,3 @@ dist/
 *.bak.*
 *-backup
 *-backup/
-
-# Native compiled artifacts and migration backups
-*.dylib
-*.bak.*
-*-backup
-*-backup/

@@ -1,4 +1,4 @@
-# Darkelf Shadow CE 7.1.11
+# Darkelf Shadow CE 7.2.0
 
 Privacy-focused browsing with a hybrid Rust, C++, Python and Chromium architecture.
 
@@ -7,20 +7,16 @@ Privacy-focused browsing with a hybrid Rust, C++, Python and Chromium architectu
 [PyPI](https://pypi.org/project/darkelf-shadow/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## What's new in 7.1.11
+## What's new in 7.2.0
 
-- Mandatory Darkelf Native 4.4.0 backend.
-- Expanded native Rust application and browser services.
-- Native browser state and tab management.
-- Native navigation and URL classification.
-- Native bookmark and download state management.
-- Native homepage generation and SVG icon geometry.
-- Native Inspector history and statistics processing.
-- Expanded MiniAI Sentinel state and threat classification.
-- Native cryptographic session and observation state management.
-- Native C++ Qt window and toolbar configuration bridges.
-- Consolidated native filtering and script registration services.
-- Reduced Python backend responsibilities while retaining Qt integration.
+- Mandatory Darkelf Native 5.4.1 backend.
+- Advanced network rule precedence and `$important` handling.
+- URL parameter removal with regex, exceptions and signed URL safeguards.
+- Resource redirection with priorities and path matching.
+- Expanded single-pass procedural cosmetic filtering.
+- Audited scriptlet registry and site-specific compatibility safeguards.
+- Chained and regex procedural execution, dynamic observation and expanded scriptlets are not enabled by default.
+- Retains native browser services, C++ bridges and custom macOS authentication.
 
 ## Hybrid architecture
 
@@ -59,8 +55,8 @@ man-in-the-middle attacks.
 
 | Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.1.11 |
-| Darkelf Native | 4.4.0 |
+| Darkelf Shadow CE | 7.2.0 |
+| Darkelf Native | 5.4.1 |
 | Release Python runtime | CPython 3.14 |
 | PySide6 / Qt | 6.12.1 |
 | Custom QtWebEngine | 6.140.0 |
@@ -79,7 +75,7 @@ GitHub Releases.
 
 Verify the download:
 
-    shasum -a 256 -c Darkelf-Shadow-7.1.11.dmg.sha256
+    shasum -a 256 -c Darkelf-Shadow-7.2.0.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
@@ -90,13 +86,13 @@ QtWebEngine runtime, native macOS passkeys and packaged C++ bridges.
 
 After publication of both compatible packages:
 
-    pipx install darkelf-shadow==7.1.11 --python python3.14
+    pipx install darkelf-shadow==7.2.0 --python python3.14
 
 Launch:
 
     darkelf-shadow
 
-The Python distribution requires darkelf-native 4.4.0.
+The Python distribution requires darkelf-native 5.4.1. The official wheel targets CPython 3.14 on macOS ARM64.
 
 Standard PySide6 installations do not include the custom QtWebEngine
 patches distributed with the official DMG. Native C++ bridge
