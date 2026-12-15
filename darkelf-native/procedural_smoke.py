@@ -78,4 +78,4 @@ if n.procedural_rules("example.com", "example.com##div:has-text(/a+/)"):
 if n.procedural_rules("youtube.com", chain.replace("example.com", "youtube.com")):
     raise AssertionError("Protected chain accepted")
 
-print("5.4.1 procedural smoke passed")
+print("6.0.1 procedural smoke passed")
