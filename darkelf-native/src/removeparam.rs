@@ -88,7 +88,8 @@ fn key_matches(rule: &str, key: &str, part: &str, regexes: &HashMap<String, Rege
 
 #[pyclass]
 pub struct RemoveParamEngine {
-    entries: HashSet<Entry>,
+    entries: HashMap<String, Vec<Entry>>,
+    count: usize,
     regexes: HashMap<String, Regex>,
 }
 
@@ -114,10 +115,19 @@ impl RemoveParamEngine {
                 Some((pattern.to_owned(), Regex::new(pattern).ok()?))
             })
             .collect();
-        Self { entries, regexes }
+        let count = entries.len();
+        let mut indexed: HashMap<String, Vec<Entry>> = HashMap::new();
+        for rule in entries {
+            indexed.entry(rule.host.clone()).or_default().push(rule);
+        }
+        Self {
+            entries: indexed,
+            count,
+            regexes,
+        }
     }
     fn __len__(&self) -> usize {
-        self.entries.len()
+        self.count
     }
     #[pyo3(signature = (host, query, third_party=None))]
     fn clean(&self, host: &str, query: &str, third_party: Option<bool>) -> String {
@@ -145,7 +155,15 @@ impl RemoveParamEngine {
         let host = host.to_ascii_lowercase();
         let applicable: Vec<_> = self
             .entries
-            .iter()
+            .get("")
+            .into_iter()
+            .flatten()
+            .chain(
+                crate::host_index::suffixes(&host)
+                    .filter(|h| !h.is_empty())
+                    .filter_map(|h| self.entries.get(h))
+                    .flatten(),
+            )
             .filter(|r| {
                 (r.host.is_empty() || crate::rules::domain_matches(&host, &r.host))
                     && (r.party == 0

@@ -915,6 +915,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         if home:
             html = homepage_render(self.homepage_theme, self.accent_color, False)
 
+            self.mini_ai.register_homepage(html)
             view.setHtml(html)
             view._is_homepage = True
 
@@ -1172,6 +1173,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
 
         html = homepage_render(self.homepage_theme, self.accent_color, False)
 
+        self.mini_ai.register_homepage(html)
         v.setHtml(html)
         v._is_homepage = True
 
@@ -1182,6 +1184,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             if getattr(view, "_is_homepage", False):
                 html = homepage_render(self.homepage_theme, self.accent_color, True)
 
+                self.mini_ai.register_homepage(html)
                 view.setHtml(html)
 
     def zoom_in(self):

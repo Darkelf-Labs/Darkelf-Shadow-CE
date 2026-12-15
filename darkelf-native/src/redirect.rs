@@ -1,6 +1,6 @@
 //! Restricted host-anchor resource replacement; no remote or executable payloads.
 use pyo3::prelude::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 #[derive(Clone, Eq, PartialEq, Hash)]
 struct Rule {
     host: String,
@@ -95,7 +95,8 @@ fn parse(line: &str) -> Option<(Rule, bool)> {
 }
 #[pyclass]
 pub struct RedirectEngine {
-    rules: HashSet<Rule>,
+    rules: HashMap<String, Vec<Rule>>,
+    count: usize,
 }
 #[pymethods]
 impl RedirectEngine {
@@ -111,10 +112,18 @@ impl RedirectEngine {
             }
         }
         rules.retain(|r| !disabled.contains(r));
-        Self { rules }
+        let count = rules.len();
+        let mut indexed: HashMap<String, Vec<Rule>> = HashMap::new();
+        for rule in rules {
+            indexed.entry(rule.host.clone()).or_default().push(rule);
+        }
+        Self {
+            rules: indexed,
+            count,
+        }
     }
     fn __len__(&self) -> usize {
-        self.rules.len()
+        self.count
     }
     #[pyo3(signature = (host, kind, blocked, path=None))]
     fn replacement(
@@ -134,12 +143,15 @@ impl RedirectEngine {
                 && (r.kind.is_empty() || r.kind == kind)
                 && (r.path_prefix.is_empty() || path.is_some_and(|p| p.starts_with(&r.path_prefix)))
         };
-        if self.rules.iter().any(|r| r.exception && matches(r)) {
+        let candidates = || {
+            crate::host_index::suffixes(&host)
+                .filter_map(|h| self.rules.get(h))
+                .flatten()
+        };
+        if candidates().any(|r| r.exception && matches(r)) {
             return None;
         }
-        let selected = self
-            .rules
-            .iter()
+        let selected = candidates()
             .filter(|r| !r.exception && matches(r))
             .min_by(|a, b| {
                 b.priority

@@ -319,7 +319,7 @@ class DarkelfInspector(QWidget):
 
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self._refresh_runtime)
-        self.refresh_timer.start(2000)
+        self.refresh_timer.start(1000)
 
     def _refresh_runtime(self):
         """
@@ -1264,9 +1264,11 @@ class DarkelfInspector(QWidget):
 
             self.ai_domains.setText(str(stats["unique_domains"]))
 
-            self.ai_lockdown.setText("ACTIVE" if stats["lockdown"]["active"] else "STANDBY")
-
-            self.ai_panic.setText("ACTIVE" if stats["panic"]["active"] else "STANDBY")
+            remaining = ai.security_countdown()
+            minutes, seconds = divmod(remaining, 60)
+            countdown = f"ACTIVE · {minutes:02d}:{seconds:02d}"
+            self.ai_lockdown.setText(("ACTIVE · PANIC" if panic else countdown) if lockdown else "STANDBY")
+            self.ai_panic.setText(countdown if panic else "STANDBY")
 
             self.ai_uptime.setText(f"{int(stats['uptime_seconds'])} s")
 

@@ -222,7 +222,17 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         first_party = info.firstPartyUrl()
         fp_host = (first_party.host() or "").lower()
 
-        # Panic/lockdown precedes every redirect and compatibility/local exemption.
+        # Only exact browser-generated, self-contained homepage documents bypass
+        # lockdown. No network scheme or arbitrary data document is exempt.
+        if (
+            scheme == "data"
+            and self.mini_ai
+            and info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame
+            and self.mini_ai.is_trusted_homepage(bytes(qurl.toEncoded()))
+        ):
+            return
+
+        # Panic/lockdown precedes every other redirect and local exemption.
         if self._handle_miniai_lockdown(info, req_url):
             return
 

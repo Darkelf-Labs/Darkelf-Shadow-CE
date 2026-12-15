@@ -1,6 +1,9 @@
 use pyo3::prelude::*;
 use std::collections::VecDeque;
 
+const LOCKDOWN_SECONDS: f64 = 120.0;
+const PANIC_SECONDS: f64 = 300.0;
+
 #[derive(Clone)]
 struct SecurityEvent {
     url: String,
@@ -129,11 +132,25 @@ impl NativeSentinelState {
         true
     }
 
+    fn security_remaining_seconds(&self, now: f64) -> u64 {
+        let (started, duration) = if self.panic_mode_active {
+            (self.panic_triggered_at, PANIC_SECONDS)
+        } else if self.lockdown_active {
+            (self.lockdown_triggered_at, LOCKDOWN_SECONDS)
+        } else {
+            return 0;
+        };
+        started.map_or(0, |t| {
+            (duration - (now - t)).clamp(0.0, duration).ceil() as u64
+        })
+    }
+
     fn expire_security_state(&mut self, now: f64) -> (bool, bool) {
         let lockdown = self.lockdown_active
+            && !self.panic_mode_active
             && self
                 .lockdown_triggered_at
-                .is_some_and(|t| t != 0.0 && now - t > 300.0);
+                .is_some_and(|t| t != 0.0 && now - t >= LOCKDOWN_SECONDS);
         if lockdown {
             self.lockdown_active = false;
             self.lockdown_triggered_at = None;
@@ -142,7 +159,7 @@ impl NativeSentinelState {
         let panic = self.panic_mode_active
             && self
                 .panic_triggered_at
-                .is_some_and(|t| t != 0.0 && now - t > 300.0);
+                .is_some_and(|t| t != 0.0 && now - t >= PANIC_SECONDS);
         if panic {
             self.reset_panic_state(true);
         }

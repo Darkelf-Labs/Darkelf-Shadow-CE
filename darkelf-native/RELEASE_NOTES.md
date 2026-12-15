@@ -1,15 +1,2 @@
-# Darkelf Native 5.4.1
-
-## 5.4.1
-
-- Restores the single-pass procedural browser executor and retains protected media-domain safeguards.
-- Retains chained and regex procedural parsing without enabling those execution paths.
-- Expanded scriptlets remain exact-host opt-in; dynamic procedural execution remains disabled.
-
-## Earlier 5.x development
-
-- Added advanced rule precedence, parameter removal and resource redirection.
-- Expanded procedural operators, regex parameter matching, signed URL safeguards and redirect priorities.
-- Added compatibility and scriptlet isolation smoke tests.
-
-Full filter syntax parity is not claimed. Validate the installed wheel and packaged browser independently.
+# Native 6.0.0 Revised
+Based on 5.9.0 Revised. Combines subscription cache path, refresh decision and download cap into one native call. Retains Python URL parsing and SSRF preflight, independent engine ownership, request dispatch, and existing helper methods for compatibility. No new dependencies. The internal plan no longer calls the two Python helper methods; subclasses overriding them would need review. Python syntax and ZIP integrity checked; Rust compilation and browser tests pending. Run plan_metadata_smoke.py and all existing tests.

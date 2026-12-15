@@ -7,6 +7,7 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,6 +63,9 @@ jobs:
           if dependency not in browser["dependencies"]:
               raise SystemExit("Native dependency mismatch")
 
+          if dependency not in Path("requirements.txt").read_text().splitlines():
+              raise SystemExit("Requirements dependency mismatch")
+
           if os.environ["EVENT_NAME"] == "release":
               expected = f'v{browser["version"]}'
               if os.environ["RELEASE_TAG"] != expected:
@@ -97,8 +101,36 @@ jobs:
           if-no-files-found: error
 
   native-build:
-    name: Native Rust wheel (macOS ARM64)
-    runs-on: macos-15
+    name: Native Rust wheel (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-15
+            architecture: arm64
+            target: aarch64-apple-darwin
+            manylinux: "off"
+
+          - platform: windows-x64
+            runner: windows-latest
+            architecture: x64
+            target: x86_64-pc-windows-msvc
+            manylinux: "off"
+
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            architecture: x64
+            target: x86_64-unknown-linux-gnu
+            manylinux: "2_28"
+
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            architecture: arm64
+            target: aarch64-unknown-linux-gnu
+            manylinux: "2_28"
 
     steps:
       - uses: actions/checkout@v7
@@ -106,21 +138,24 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          architecture: arm64
+          architecture: ${{ matrix.architecture }}
 
       - name: Set up Rust
+        shell: bash
         run: |
           rustup update stable
           rustup default stable
           rustup component add rustfmt clippy
-          rustup target add aarch64-apple-darwin
+          rustup target add "${{ matrix.target }}"
 
       - name: Install native build tools
         run: |
+          python -m pip install --upgrade pip
           python -m pip install "maturin>=1.9,<2.0" twine
 
       - name: Validate Rust source
         working-directory: darkelf-native
+        shell: bash
         run: |
           cargo fmt --all -- --check
           cargo check --locked
@@ -128,32 +163,54 @@ jobs:
           cargo test --locked
 
       - name: Audit Rust dependencies
+        if: matrix.platform == 'macos-arm64'
         working-directory: darkelf-native
+        shell: bash
         run: |
           cargo install cargo-audit --locked
           cargo audit
 
-      - name: Build native wheel
+      - name: Build macOS or Windows wheel
+        if: runner.os != 'Linux'
         working-directory: darkelf-native
+        shell: bash
         run: |
           python -m maturin build \
             --release \
             --locked \
             --interpreter python \
-            --target aarch64-apple-darwin \
+            --target "${{ matrix.target }}" \
             --out wheelhouse
 
-          python -m twine check wheelhouse/*.whl
+      - name: Build portable Linux wheel
+        if: runner.os == 'Linux'
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: darkelf-native
+          command: build
+          args: >-
+            --release
+            --locked
+            --interpreter python3.14
+            --out wheelhouse
 
-      - name: Test installed native wheel
+      - name: Validate and install native wheel
+        shell: bash
         run: |
+          python -m twine check darkelf-native/wheelhouse/*.whl
           python -m pip install --no-deps \
             darkelf-native/wheelhouse/*.whl
 
+      - name: Test installed native wheel
+        shell: bash
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+        run: |
           export EXPECTED_NATIVE_VERSION=$(python -c \
             'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
 
-          # Preserve source-relative imports used by the compatibility tests.
           cd "$RUNNER_TEMP"
 
           python - <<'PY'
@@ -162,17 +219,31 @@ jobs:
           import darkelf_native
           from importlib.metadata import version
 
-          if platform.machine() != "arm64":
-              raise SystemExit("Incorrect architecture")
+          machine = platform.machine().lower()
+          expected = os.environ["EXPECTED_PLATFORM"]
+
+          architectures = {
+              "macos-arm64": {"arm64", "aarch64"},
+              "windows-x64": {"amd64", "x86_64"},
+              "linux-x64": {"amd64", "x86_64"},
+              "linux-arm64": {"arm64", "aarch64"},
+          }
+
+          if machine not in architectures[expected]:
+              raise SystemExit(f"Incorrect architecture: {machine}")
 
           if version("darkelf-native") != os.environ["EXPECTED_NATIVE_VERSION"]:
               raise SystemExit("Incorrect native version")
 
-          print(darkelf_native.__file__)
+          print("Platform:", platform.platform())
+          print("Architecture:", machine)
+          print("Native version:", version("darkelf-native"))
+          print("Native module:", darkelf_native.__file__)
           PY
 
           for test in smoke_test.py compatibility_smoke.py precedence_smoke.py \
-            removeparam_smoke.py redirect_smoke.py procedural_smoke.py scriptlet_isolation_smoke.py; do
+            removeparam_smoke.py redirect_smoke.py procedural_smoke.py \
+            scriptlet_isolation_smoke.py; do
             python "$GITHUB_WORKSPACE/darkelf-native/$test"
             python -O "$GITHUB_WORKSPACE/darkelf-native/$test"
           done
@@ -180,12 +251,12 @@ jobs:
       - name: Upload validated native wheel
         uses: actions/upload-artifact@v4
         with:
-          name: darkelf-native-macos-arm64-cp314
+          name: darkelf-native-${{ matrix.platform }}-cp314
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
 
   publish-native:
-    name: Publish native wheel to PyPI
+    name: Publish native wheels to PyPI
     needs: [lint-build, native-build]
     if: github.event_name == 'release' && github.event.release.prerelease == false
     runs-on: ubuntu-24.04
@@ -199,10 +270,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: darkelf-native-macos-arm64-cp314
+          pattern: darkelf-native-*-cp314
           path: dist
+          merge-multiple: true
 
-      - name: Publish native wheel
+      - name: Verify all native artifacts
+        run: |
+          ls -lh dist/
+          test "$(find dist -name '*.whl' | wc -l)" -eq 4
+
+      - name: Publish native wheels
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
@@ -227,28 +304,45 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Verify published native dependency
+      - name: Verify published native dependencies
+        shell: bash
         run: |
           VERSION=$(python -c \
             'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
 
-          for attempt in 1 2 3 4 5 6; do
-            if python -m pip download \
-              --no-cache-dir \
-              --no-deps \
-              --only-binary=:all: \
-              --platform macosx_11_0_arm64 \
-              --python-version 314 \
-              --implementation cp \
-              --abi cp314 \
-              --dest /tmp/native-verification \
-              "darkelf-native==$VERSION"; then
-              exit 0
-            fi
-            sleep 20
-          done
+          for PLATFORM in \
+            macosx_11_0_arm64 \
+            win_amd64 \
+            manylinux_2_28_x86_64 \
+            manylinux_2_28_aarch64; do
 
-          exit 1
+            VERIFIED=0
+
+            for attempt in 1 2 3 4 5 6; do
+              if python -m pip download \
+                --no-cache-dir \
+                --no-deps \
+                --only-binary=:all: \
+                --platform "$PLATFORM" \
+                --python-version 314 \
+                --implementation cp \
+                --abi cp314 \
+                --dest "/tmp/native-verification/$PLATFORM" \
+                "darkelf-native==$VERSION"; then
+
+                VERIFIED=1
+                break
+              fi
+
+              sleep 20
+            done
+
+            if [ "$VERIFIED" -ne 1 ]; then
+              echo "Native verification failed: $PLATFORM"
+              exit 1
+            fi
+
+          done
 
       - uses: actions/download-artifact@v4
         with:

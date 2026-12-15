@@ -5,19 +5,22 @@ import time
 from functools import lru_cache
 from urllib.parse import urlparse
 
-from PySide6.QtCore import QUrl
 from darkelf_native import (
-    NativeFilterEngine,
-    RemoveParamEngine,
-    RedirectEngine,
     CosmeticEngine,
-    cache_needs_refresh,
-    load_merged_cache,
+    NativeFilterEngine,
+    RedirectEngine,
+    RemoveParamEngine,
+    core_subscription_urls,
     filter_site_key,
+    load_merged_cache,
     subscription_cache_name,
-    subscription_fetch_batch,
+    subscription_cache_needs_refresh,
+    subscription_fetch_ordered,
+    subscription_plan_metadata,
+    subscription_refresh_count,
     subscription_unique_urls,
 )
+from PySide6.QtCore import QUrl
 
 
 def _ascii(host):
@@ -46,25 +49,7 @@ def registrable_domain(host):
     return filter_site_key(host)
 
 
-EASYLIST_URLS = [
-    # Core
-    "https://easylist.to/easylist/easylist.txt",
-    "https://easylist.to/easylist/easyprivacy.txt",
-    # Annoyances
-    "https://secure.fanboy.co.nz/fanboy-annoyance.txt",
-    # Social widgets
-    "https://easylist.to/easylist/fanboy-social.txt",
-    # Anti-adblock
-    "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt",
-    # AdGuard Tracking Protection
-    "https://filters.adtidy.org/extension/chromium/filters/3.txt",
-    # ✅ uBlock Origin — Privacy
-    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
-    # ✅ uBlock Origin — Unbreak (fixes site breakage)
-    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
-    # ✅ uBlock Origin — Badware
-    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
-]
+EASYLIST_URLS = core_subscription_urls()
 
 
 # Cache location (safe, user-level)
@@ -76,20 +61,6 @@ DARKELF_COMPILED_FILTER = os.path.join(
     EASYLIST_CACHE_DIR,
     "darkelf-standard.txt",
 )
-
-# How often to refresh lists (seconds)
-EASYLIST_REFRESH_EVERY = 24 * 60 * 60  # Default for custom subscriptions.
-SUBSCRIPTION_REFRESH = {
-    url: (6 if "uBlockOrigin/uAssets/" in url else 24 if "fanboy" in url else 12) * 3600 for url in EASYLIST_URLS
-}
-
-# Hard cap on a single downloaded list (protects against
-# malicious or corrupted filter mirrors exhausting memory).
-MAX_LIST_BYTES = 16 * 1024 * 1024  # 16 MiB
-
-# Bounded exception for the built-in AdGuard tracking protection list.
-ADGUARD_TRACKING_URL = "https://filters.adtidy.org/extension/chromium/filters/3.txt"
-ADGUARD_TRACKING_MAX_BYTES = 32 * 1024 * 1024  # 32 MiB
 
 
 def _safe_host(u: str) -> str:
@@ -114,7 +85,7 @@ class NativeFilterRuntime:
         return os.path.join(EASYLIST_CACHE_DIR, subscription_cache_name(url))
 
     def _should_refresh(self, path, url=None):
-        return cache_needs_refresh(path, SUBSCRIPTION_REFRESH.get(url, EASYLIST_REFRESH_EVERY))
+        return subscription_cache_needs_refresh(path, url)
 
     @staticmethod
     def _is_private_host(host: str) -> bool:
@@ -135,8 +106,7 @@ class NativeFilterRuntime:
             return host.endswith(".local") or host.endswith(".internal")
 
     def _subscription_plan(self, url):
-        path = self._cache_path_for_url(url)
-        refresh = self._should_refresh(path, url)
+        path, refresh, cap = subscription_plan_metadata(EASYLIST_CACHE_DIR, url)
         allowed = True
         if refresh:
             try:
@@ -145,18 +115,15 @@ class NativeFilterRuntime:
             except Exception as error:
                 print("[Darkelf] Subscription refresh failed:", url, error)
                 refresh = False
-        cap = ADGUARD_TRACKING_MAX_BYTES if url == ADGUARD_TRACKING_URL else MAX_LIST_BYTES
         return url, path, refresh, allowed, cap
 
     def fetch_lists(self, urls: list[str]) -> list[str]:
         unique_urls = subscription_unique_urls(urls)
         plans = [self._subscription_plan(url) for url in unique_urls]
-        results = {}
-        for url, (text, warning) in zip(unique_urls, subscription_fetch_batch(plans)):
-            if warning is not None:
-                print("[Darkelf] Subscription refresh failed:", url, warning)
-            results[url] = text
-        return [results[url] for url in urls if results[url]]
+        texts, warnings = subscription_fetch_ordered(urls, plans)
+        for url, warning in warnings:
+            print("[Darkelf] Subscription refresh failed:", url, warning)
+        return texts
 
     def load_and_build(self, urls: list[str], progress=None):
         def stage(value, message):
@@ -164,7 +131,7 @@ class NativeFilterRuntime:
                 progress(value, message)
 
         started = time.perf_counter()
-        refresh_count = sum(self._should_refresh(self._cache_path_for_url(url), url) for url in subscription_unique_urls(urls))
+        refresh_count = subscription_refresh_count(EASYLIST_CACHE_DIR, urls)
         stage(52, (f"Refreshing {refresh_count} filter lists..." if refresh_count else "Reading cached filter lists..."))
         texts = self.fetch_lists(urls)
         if os.environ.get("DARKELF_REMOVEPARAM") == "1":
@@ -190,7 +157,7 @@ class NativeFilterRuntime:
         self.network_rules = range(len(self._native_engine))
         self.cosmetic = {"*": range(len(self._native_cosmetic))}
         stage(63, "Native filter indexes ready")
-        print("[Darkelf] Mandatory unified native runtime initialized")
+        print("[Darkelf] Mandatory native filtering engines initialized")
         print(
             f"[Darkelf] Filter startup: lists={fetched - started:.2f}s, merge={merged - fetched:.2f}s, "
             f"parse={time.perf_counter() - merged:.2f}s"

@@ -275,3 +275,72 @@ pub fn subscription_fetch_batch(
         Ok(results)
     })
 }
+
+// Restore original URL order and duplicates; omit empty subscription texts.
+type OrderedSubscriptions = (Vec<String>, Vec<(String, String)>);
+
+fn order_subscription_results(
+    urls: &[String],
+    unique_urls: &[String],
+    results: Vec<SubscriptionResult>,
+) -> PyResult<OrderedSubscriptions> {
+    if unique_urls.len() != results.len() {
+        return Err(PyValueError::new_err("Subscription result count mismatch"));
+    }
+    let mut texts = std::collections::HashMap::new();
+    let mut warnings = Vec::new();
+    for (url, (text, warning)) in unique_urls.iter().zip(results) {
+        if let Some(warning) = warning {
+            warnings.push((url.clone(), warning));
+        }
+        texts.insert(url, text);
+    }
+    let mut ordered = Vec::new();
+    for url in urls {
+        let text = texts
+            .get(url)
+            .ok_or_else(|| PyValueError::new_err("Missing subscription result"))?;
+        if !text.is_empty() {
+            ordered.push(text.clone());
+        }
+    }
+    Ok((ordered, warnings))
+}
+
+#[pyfunction]
+pub fn subscription_fetch_ordered(
+    py: Python<'_>,
+    urls: Vec<String>,
+    plans: Vec<SubscriptionPlan>,
+) -> PyResult<OrderedSubscriptions> {
+    let unique_urls: Vec<String> = plans.iter().map(|plan| plan.0.clone()).collect();
+    let results = subscription_fetch_batch(py, plans)?;
+    order_subscription_results(&urls, &unique_urls, results)
+}
+
+#[cfg(test)]
+mod ordered_subscription_tests {
+    use super::*;
+
+    #[test]
+    fn preserves_duplicates_and_warning_order() {
+        let a = String::from("a");
+        let b = String::from("b");
+        let c = String::from("c");
+        let (texts, warnings) = order_subscription_results(
+            &[a.clone(), b.clone(), a.clone(), c.clone()],
+            &[a.clone(), b.clone(), c.clone()],
+            vec![
+                (String::from("rules"), Some(String::from("cached"))),
+                (String::new(), Some(String::from("missing"))),
+                (String::from("other"), None),
+            ],
+        )
+        .unwrap();
+        assert_eq!(texts, vec!["rules", "rules", "other"]);
+        assert_eq!(
+            warnings,
+            vec![(a, String::from("cached")), (b, String::from("missing"))]
+        );
+    }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "darkelf_native"
-version = "5.4.1"
+version = "6.0.1"
 edition = "2024"
 description = "Native network filtering and token matching for Darkelf Shadow CE"
 

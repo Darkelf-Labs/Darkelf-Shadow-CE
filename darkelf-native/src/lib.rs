@@ -7,6 +7,7 @@ mod browser_storage;
 mod browser_utils;
 mod filter_updates;
 mod homepage;
+mod host_index;
 mod inspector_state;
 mod navigation;
 mod network_gate;
@@ -25,6 +26,7 @@ mod scriptlet_parser;
 mod scriptlet_registry;
 mod service_state;
 mod site_compatibility;
+mod subscription_catalog;
 mod tab_state;
 mod youtube_compat;
 use pyo3::prelude::*;
@@ -100,13 +102,32 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(policy::policy_family_mask, m)?)?;
     m.add_function(wrap_pyfunction!(policy::policy_matches_host_group, m)?)?;
     m.add_function(wrap_pyfunction!(lifecycle::cache_needs_refresh, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        lifecycle::subscription_cache_needs_refresh,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(lifecycle::subscription_refresh_count, m)?)?;
+    m.add_function(wrap_pyfunction!(lifecycle::subscription_plan_metadata, m)?)?;
     m.add_function(wrap_pyfunction!(supplemental::supplemental_match, m)?)?;
     m.add_function(wrap_pyfunction!(compatibility::compatibility_bypass, m)?)?;
     m.add_function(wrap_pyfunction!(download::download_filter_list, m)?)?;
     m.add_function(wrap_pyfunction!(download::filter_site_key, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        subscription_catalog::core_subscription_urls,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        subscription_catalog::subscription_refresh_hours,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        subscription_catalog::subscription_max_bytes,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(download::subscription_cache_name, m)?)?;
     m.add_function(wrap_pyfunction!(download::subscription_fetch_cached, m)?)?;
     m.add_function(wrap_pyfunction!(download::subscription_fetch_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(download::subscription_fetch_ordered, m)?)?;
     m.add_function(wrap_pyfunction!(download::subscription_unique_urls, m)?)?;
     m.add_function(wrap_pyfunction!(request_policy::request_policy, m)?)?;
     m.add_function(wrap_pyfunction!(url_policy::is_domain, m)?)?;

@@ -5,6 +5,7 @@
 from PySide6.QtCore import (
     Qt,
     QSize,
+    QPoint,
     QPointF,
     QTimer,
 )
@@ -109,6 +110,38 @@ class _LeftSubmenuStyle(QProxyStyle):
         ):
             return
         super().drawPrimitive(element, option, painter, widget)
+
+
+class _AlignedToolbarMenu(QMenu):
+    """Anchor the toolbar popup to the browser's inside right edge."""
+
+    def __init__(self, parent, button):
+        super().__init__(parent)
+        self._anchor_button = button
+        self.setMinimumWidth(240)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._align_to_toolbar()
+        QTimer.singleShot(0, self._align_to_toolbar)
+
+    def _align_to_toolbar(self):
+        if not self.isVisible():
+            return
+        button = self._anchor_button
+        window = button.window()
+        origin = window.mapToGlobal(QPoint(0, 0))
+        bounds = window.rect().translated(origin)
+        screen = button.screen() or QApplication.primaryScreen()
+        if screen is not None:
+            bounds = bounds.intersected(screen.availableGeometry())
+        if bounds.isEmpty():
+            return
+        anchor = button.mapToGlobal(QPoint(button.width(), button.height()))
+        width, height = self.width(), self.height()
+        x = max(bounds.left() + 4, min(anchor.x() - width, bounds.right() - width - 3))
+        y = max(bounds.top() + 4, min(anchor.y() + 2, bounds.bottom() - height - 3))
+        self.move(x, y)
 
 
 class _SpacedScriptShieldMenu(QMenu):
@@ -402,9 +435,8 @@ class BrowserUIMixin:
         """)
 
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
-        self.menu_btn.setPopupMode(QToolButton.InstantPopup)
 
-        menu = QMenu(self)
+        menu = _AlignedToolbarMenu(self, self.menu_btn)
         menu.setObjectName("darkelfToolbarMenu")
         menu._left_submenu_style = _LeftSubmenuStyle()
         menu._left_submenu_style.setParent(menu)
@@ -415,7 +447,7 @@ class BrowserUIMixin:
         menu.setStyleSheet(
             """
         QMenu {
-            background: rgba(11,15,20,214);
+            background: rgba(11,15,20,248);
             border: 1px solid #A855F7;
             border-radius: 14px;
             padding: 8px;
@@ -423,7 +455,8 @@ class BrowserUIMixin:
 
         QMenu::item {
             color: white;
-            padding: 10px 28px 10px 14px;
+            font-size: 14px;
+            padding: 11px 30px 11px 15px;
             margin: 2px;
             border-radius: 10px;
         }
@@ -754,7 +787,7 @@ class BrowserUIMixin:
         if hasattr(self, "menu_btn") and self.menu_btn.menu():
             self.menu_btn.menu().setStyleSheet(f"""
             QMenu {{
-                background: rgba(11,15,20,214);
+                background: rgba(11,15,20,248);
                 border: 1px solid {c};
                 border-radius: 14px;
                 padding: 8px;
@@ -762,7 +795,8 @@ class BrowserUIMixin:
 
             QMenu::item {{
                 color: white;
-                padding: 10px 28px 10px 14px;
+                font-size: 14px;
+                padding: 11px 30px 11px 15px;
                 margin: 2px;
                 border-radius: 10px;
             }}

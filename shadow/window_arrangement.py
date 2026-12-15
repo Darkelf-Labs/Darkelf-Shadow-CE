@@ -66,12 +66,13 @@ class _LayoutPreview(QWidget):
     def __init__(self, layout_id, accent, parent=None):
         super().__init__(parent)
         self.layout_id, self.accent = layout_id, accent
-        self.setFixedSize(100, 54)
+        self.setFixedSize(76, 40)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        p.scale(self.width() / 100, self.height() / 54)
         frame = QRectF(3, 3, 94, 48)
         p.setPen(QPen(QColor("#536071"), 1))
         p.setBrush(QColor("#151b26"))
@@ -104,14 +105,14 @@ class _LayoutTile(QPushButton):
         super().__init__(parent)
         self.setObjectName("ShadowLayoutTile")
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(126, 95)
+        self.setFixedSize(100, 72)
         self.setStyleSheet(
             "QPushButton#ShadowLayoutTile {background:#111722; border:1px solid #30394b; border-radius:10px;}"
             f"QPushButton#ShadowLayoutTile:hover {{background:#1a2130; border:1px solid {accent};}}"
             "QPushButton#ShadowLayoutTile:pressed {background:#252d3d;}"
         )
         box = QVBoxLayout(self)
-        box.setContentsMargins(5, 6, 5, 7)
+        box.setContentsMargins(4, 4, 4, 4)
         box.setSpacing(3)
         preview = _LayoutPreview(layout_id, accent, self)
         box.addWidget(preview, alignment=Qt.AlignHCenter)
@@ -259,7 +260,7 @@ class ShadowTitleBar(QWidget):
                     widget.deleteLater()
         else:
             old_layout = QVBoxLayout(self.menu)
-            old_layout.setContentsMargins(8, 8, 8, 8)
+            old_layout.setContentsMargins(5, 5, 5, 5)
             old_layout.setSpacing(0)
         self.menu.accent = QColor(accent)
         self.menu.update()
@@ -267,16 +268,16 @@ class ShadowTitleBar(QWidget):
         content.setObjectName("ShadowArrangementContent")
         content.setStyleSheet("QWidget#ShadowArrangementContent {background:#080b11; border-radius:12px;}")
         outer = QVBoxLayout(content)
-        outer.setContentsMargins(10, 9, 10, 10)
-        outer.setSpacing(10)
+        outer.setContentsMargins(8, 7, 8, 8)
+        outer.setSpacing(6)
         heading = QLabel("Window Arrangement", content)
         heading.setStyleSheet("color:#f5f6fb; font-size:14px; font-weight:700;")
         outer.addWidget(heading)
-        hint = QLabel("Click green for fullscreen · Choose a layout below", content)
+        hint = QLabel("Click green for fullscreen", content)
         hint.setStyleSheet("color:#9ca8ba; font-size:10px;")
         outer.addWidget(hint)
         grid = QGridLayout()
-        grid.setSpacing(7)
+        grid.setSpacing(5)
         items = [
             ("Left Half", "left", lambda: self.tile(0, 0, 1, 2)),
             ("Right Half", "right", lambda: self.tile(1, 0, 1, 2)),
@@ -303,7 +304,7 @@ class ShadowTitleBar(QWidget):
         fullscreen.setCursor(Qt.PointingHandCursor)
         fullscreen.setStyleSheet(
             "QPushButton {color:#f2f4fa; background:#161c27; border:1px solid #384255; "
-            "border-radius:9px; padding:10px; font-weight:600; text-align:left;}"
+            "border-radius:9px; padding:7px; font-weight:600; text-align:left;}"
             f"QPushButton:hover {{border-color:{accent}; background:#252b39;}}"
         )
         fullscreen.clicked.connect(lambda: (self.menu.hide(), QTimer.singleShot(0, self._window.toggle_fullscreen)))

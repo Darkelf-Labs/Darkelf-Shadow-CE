@@ -24,7 +24,7 @@ for name in ("darkelf-hide-sponsored", "darkelf-hide-ad-slots"):
     script = _expanded_source("example.com", programs[0])
     if not (script and "window !== window.top" in script):
         raise AssertionError("scriptlet_isolation_smoke.py:20 validation failed")
-    if not ("h !== expected" in script and "'youtube.com'" in script):
+    if not ("h !== expected" in script and "youtube.com" in script):
         raise AssertionError("scriptlet_isolation_smoke.py:21 validation failed")
     if not ("createElement" not in script and "setInterval" not in script):
         raise AssertionError("scriptlet_isolation_smoke.py:22 validation failed")

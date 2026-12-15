@@ -1,7 +1,7 @@
 """Native compatibility adapter: bounded rules, background refresh, safe resources."""
 
-import os
 import json
+import os
 from pathlib import Path
 from threading import Lock, Thread
 
@@ -77,7 +77,9 @@ def install_compatibility(page):
         if not _STARTED:
             _STARTED = True
             Thread(target=_refresh, name="darkelf-compatibility", daemon=True).start()
-            print("[Darkelf Compatibility] 5.4.1 enabled; native refresh scheduled")
+            from importlib.metadata import version
+
+            print(f"[Darkelf Compatibility] Native {version('darkelf-native')} enabled; native refresh scheduled")
 
     def apply(ok):
         if not ok:
