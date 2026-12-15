@@ -1,4 +1,4 @@
-# Darkelf Shadow CE 7.2.0
+# Darkelf Shadow CE 7.3.0
 
 Privacy-focused browsing with a hybrid Rust, C++, Python and Chromium architecture.
 

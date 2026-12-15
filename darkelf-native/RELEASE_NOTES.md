@@ -1,2 +1,6 @@
-# Native 6.0.0 Revised
+# Darkelf Native 6.0.1
+
+## Previous release notes
+
+### Native 6.0.0 Revised
 Based on 5.9.0 Revised. Combines subscription cache path, refresh decision and download cap into one native call. Retains Python URL parsing and SSRF preflight, independent engine ownership, request dispatch, and existing helper methods for compatibility. No new dependencies. The internal plan no longer calls the two Python helper methods; subclasses overriding them would need review. Python syntax and ZIP integrity checked; Rust compilation and browser tests pending. Run plan_metadata_smoke.py and all existing tests.
