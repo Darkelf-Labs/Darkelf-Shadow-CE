@@ -40,7 +40,7 @@ Record and make available, as required by the applicable licenses:
 
 **Verification outstanding:** Exact engine archive hashes, patch revisions, complete source publication location and effective build provenance have not been independently established for the shipped 7.5.5 DMG. The public application repository and upstream links alone do not establish complete corresponding-source availability. Complete these records and provide the required source access before distribution.
 
-See `QT_RELINKING.md`, `LICENSE`, `GPL-3.0.txt` and the bundled third-party notices and license texts.
+See `QT_RELINKING.md`, `LICENSE`, `third_party/licenses/GPL-3.0.txt` and the bundled third-party notices and license texts.
 
 
 ## Hybrid backend integration

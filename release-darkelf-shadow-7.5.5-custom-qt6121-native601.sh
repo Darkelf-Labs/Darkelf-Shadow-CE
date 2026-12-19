@@ -131,15 +131,25 @@ log 'Custom Qt 6.12.1 SDK and compiled Darkelf WebAuthn markers verified'
 LEGAL_FILES=(
   LICENSE
   third_party/licenses/FFmpeg-LGPL-2.1.txt
-  GPL-3.0.txt
+  third_party/licenses/GPL-3.0.txt
   THIRD_PARTY_NOTICES.txt
+  THIRD_PARTY_NOTICES.md
   QT_SOURCE.md
   QT_RELINKING.md
 )
 for legal_file in "${LEGAL_FILES[@]}"; do
-  if [[ ! -s "$ROOT/$legal_file" && -s "$BASE/$legal_file" ]]; then cp "$BASE/$legal_file" "$ROOT/$legal_file"; fi
   [[ -s "$ROOT/$legal_file" ]] || die "Required legal document missing or empty: $ROOT/$legal_file"
 done
+cmp -s "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/THIRD_PARTY_NOTICES.txt" || die "Third-party notices differ"
+
+verify_legal_files() {
+  local resources="$1" legal_file
+  for legal_file in "${LEGAL_FILES[@]}"; do
+    [[ -s "$resources/$legal_file" ]] || die "Legal document not bundled: $legal_file"
+    cmp -s "$ROOT/$legal_file" "$resources/$legal_file" || die "Bundled legal document differs: $legal_file"
+  done
+}
+
 [[ -f "$ROOT/shadow/assets/Darkelf.icns" ]] || die "App icon missing"
 for cmd in codesign xcrun spctl hdiutil ditto plutil otool fileicon shasum; do require "$cmd"; done
 cd "$ROOT"
@@ -451,10 +461,12 @@ printf 'Profile expires: %s\n' "$(/usr/libexec/PlistBuddy -c 'Print :ExpirationD
 rm -f -- "$PROFILE_INFO"
 cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 mkdir -p "$APP/Contents/Resources"
-cp -- "${LEGAL_FILES[@]}" "$APP/Contents/Resources/"
 for legal_file in "${LEGAL_FILES[@]}"; do
-  [[ -s "$APP/Contents/Resources/$legal_file" ]] || die "Legal document not bundled: $legal_file"
+  dest="$APP/Contents/Resources/$legal_file"
+  mkdir -p "$(dirname "$dest")"
+  cp -- "$ROOT/$legal_file" "$dest"
 done
+verify_legal_files "$APP/Contents/Resources"
 
 log 'Sign matching staged companion frameworks'
 if [[ -n "${EXTRA_FRAMEWORKS[0]:-}" ]]; then
@@ -613,6 +625,7 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 mkdir -p "$CHECKDIR"
 ditto -x -k "$ZIP" "$CHECKDIR"
 CHECKAPP="$CHECKDIR/main.app"
+verify_legal_files "$CHECKAPP/Contents/Resources"
 CHECKFW="$CHECKAPP/Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCore.framework"
 [[ ! -e "$CHECKFW/Versions/Resources" && ! -L "$CHECKFW/Versions/Resources" ]] || die 'Invalid framework structure inside ZIP'
 codesign --verify --strict --verbose=2 "$CHECKAPP/Contents/MacOS/main"
@@ -648,6 +661,7 @@ DMG_MOUNT=$(mktemp -d /tmp/darkelf-dmg-check.XXXXXX)
   trap 'hdiutil detach "$DMG_MOUNT" >/dev/null 2>&1 || true; rmdir "$DMG_MOUNT" 2>/dev/null || true' EXIT
   hdiutil attach -readonly -nobrowse -mountpoint "$DMG_MOUNT" "$DMG"
   DMG_APP="$DMG_MOUNT/Darkelf Shadow.app"
+  verify_legal_files "$DMG_APP/Contents/Resources"
   DMG_CORE="$DMG_APP/Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCore.framework/Versions/A/QtWebEngineCore"
   verify_chromium "$DMG_CORE"
   verify_darkelf_patch "$DMG_CORE"
