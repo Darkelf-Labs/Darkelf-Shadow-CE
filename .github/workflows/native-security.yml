@@ -1,0 +1,190 @@
+name: Native Bridge Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-security:
+    name: Clang, ASan and UBSan (ARM64)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: arm64
+
+      - name: Verify build environment
+        run: |
+          test "$(uname -m)" = arm64
+          python --version
+          xcrun clang++ --version
+          xcodebuild -version
+
+      - name: Install Python and Qt dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install aqtinstall
+
+      - name: Install matching Qt SDK
+        run: |
+          python -m aqt install-qt \
+            mac desktop 6.12.1 clang_64 \
+            -O "$RUNNER_TEMP/qt"
+
+          QTSDK="$RUNNER_TEMP/qt/6.12.1/macos"
+
+          test -d "$QTSDK/lib/QtCore.framework"
+          test -d "$QTSDK/lib/QtSvg.framework"
+
+          echo "QT_SDK=$QTSDK" >> "$GITHUB_ENV"
+
+      - name: Clang static security analysis
+        run: |
+          set -o pipefail
+
+          mkdir -p security-reports/clang
+
+          for SRC in darkelf-native/cpp/*.cpp \
+                     darkelf-native/cpp/*.mm; do
+
+            echo "===== Analyzing $SRC ====="
+
+            xcrun clang++ --analyze \
+              -std=c++17 \
+              -arch arm64 \
+              -mmacosx-version-min=14.4 \
+              -F"$QT_SDK/lib" \
+              -Xanalyzer -analyzer-output=html \
+              -o "security-reports/clang/$(basename "$SRC").html" \
+              "$SRC"
+
+          done 2>&1 | tee security-reports/clang.log
+
+          if grep -E 'warning:|error:' \
+              security-reports/clang.log; then
+            echo "Static analysis findings detected"
+            exit 1
+          fi
+
+          echo "Clang static analysis passed"
+
+      - name: Build ASan and UBSan native bridge
+        run: |
+          mkdir -p shadow/_native
+
+          xcrun clang++ \
+            -std=c++17 \
+            -O1 -g \
+            -arch arm64 \
+            -mmacosx-version-min=14.4 \
+            -fsanitize=address,undefined \
+            -fno-omit-frame-pointer \
+            -fno-sanitize-recover=all \
+            -dynamiclib \
+            -F"$QT_SDK/lib" \
+            -framework QtSvg \
+            -framework QtWidgets \
+            -framework QtGui \
+            -framework QtCore \
+            -framework AppKit \
+            -framework QuartzCore \
+            darkelf-native/cpp/qt_*_bridge.cpp \
+            darkelf-native/cpp/qt_corners_bridge.mm \
+            -o shadow/_native/libdarkelf_qt_bridge.dylib
+
+          lipo -verify_arch arm64 \
+            shadow/_native/libdarkelf_qt_bridge.dylib
+
+          otool -L \
+            shadow/_native/libdarkelf_qt_bridge.dylib
+
+      - name: Build sanitizer-enabled Python launcher
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-security"
+
+          cat > "$RUNNER_TEMP/native-security/launcher.cpp" <<'CPP'
+          #include <Python.h>
+
+          int main(int argc, char **argv) {
+              return Py_BytesMain(argc, argv);
+          }
+          CPP
+
+          PYCONFIG="$(command -v python3.14-config)"
+          read -r -a PY_INCLUDES <<< "$("$PYCONFIG" --includes)"
+          read -r -a PY_LDFLAGS <<< "$("$PYCONFIG" --embed --ldflags)"
+
+          xcrun clang++ \
+            -arch arm64 \
+            -O1 -g \
+            -fsanitize=address,undefined \
+            -fno-omit-frame-pointer \
+            -fno-sanitize-recover=all \
+            "${PY_INCLUDES[@]}" \
+            "$RUNNER_TEMP/native-security/launcher.cpp" \
+            "${PY_LDFLAGS[@]}" \
+            -o "$RUNNER_TEMP/native-security/python-asan"
+
+          ASAN_OPTIONS=detect_leaks=0 \
+            "$RUNNER_TEMP/native-security/python-asan" \
+            --version
+
+      - name: Run instrumented native smoke tests
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -o pipefail
+
+          SITE="$(python -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
+
+          export PYTHONPATH="$GITHUB_WORKSPACE:$SITE"
+          export DYLD_FRAMEWORK_PATH="$QT_SDK/lib"
+
+          LAUNCHER="$RUNNER_TEMP/native-security/python-asan"
+
+          "$LAUNCHER" -c '
+          import PySide6
+          from PySide6.QtCore import qVersion
+          assert qVersion() == "6.12.1"
+          print("PySide6:", PySide6.__version__)
+          print("Qt:", qVersion())
+          '
+
+          COUNT=0
+
+          for TEST in native-build/smoke-*.py; do
+            if [[ "$(basename "$TEST")" == "smoke-native.py" ]]; then
+              continue
+            fi
+
+            echo "===== Testing $TEST ====="
+
+            "$LAUNCHER" -X faulthandler -u "$TEST"
+
+            COUNT=$((COUNT + 1))
+
+          done 2>&1 | tee security-reports/sanitizers.log
+
+          echo "All sanitizer smoke tests passed"
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-security-reports
+          path: security-reports/
+          if-no-files-found: warn
+          retention-days: 30
