@@ -1,3 +1,5 @@
+from .native_qt import apply_native_sheet as _native_sheet
+from .native_qt import window_resize_edges, position_link_preview, select_tab
 # shadow/browser.py
 
 # --- Standard ---
@@ -26,7 +28,6 @@ from PySide6.QtCore import (
     QUrl,
     QTimer,
     QEvent,
-    QSize,
 )
 
 # --- Qt GUI ---
@@ -74,7 +75,7 @@ from darkelf_native import homepage_render
 from shadow.browser_ui import BrowserUIMixin
 from shadow.browser_features import BrowserFeaturesMixin
 from shadow.window_arrangement import ShadowTitleBar
-from shadow.window_corners import rounded_window_region, apply_macos_window_corners
+from shadow.native_qt import apply_rounded_window_mask, apply_macos_window_corners
 
 # --------------------------------------------------
 # Homepage Themes
@@ -134,7 +135,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
 
         self._native_browser_state = NativeBrowserState()
 
-        from .native_window import configure_window
+        from .native_qt import configure_window
 
         configure_window(self)
         self._window_corner_radius = 13
@@ -144,16 +145,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
 
         self.setUnifiedTitleAndToolBarOnMac(False)
 
-        self.setStyleSheet("""
-        QMainWindow {
-            background-color: #000000;
-        }
-
-        QToolBar {
-            background-color: #000000;
-            border: none;
-        }
-        """)
+        _native_sheet(self, 39)
 
         self.shared_profile = profile
 
@@ -179,39 +171,10 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         # -----------------------------
         # TABS
         # -----------------------------
+        from .native_qt import configure_tabs
         self.tabs = QTabWidget()
-        self.tabs.setTabsClosable(True)
-        self.tabs.setMovable(True)
-        self.tabs.setDocumentMode(False)  # 🔥 IMPORTANT
-
-        self.tabs.setIconSize(QSize(18, 18))
-        # + button on tab bar
         self.plus_btn = QToolButton()
-
-        self.plus_btn.setText("+")
-        self.plus_btn.setCursor(Qt.PointingHandCursor)
-
-        # slightly tighter sizing
-        self.plus_btn.setFixedSize(32, 32)
-
-        # better alignment
-        self.plus_btn.setStyleSheet(f"""
-        QToolButton {{
-            background: transparent;
-            color: {self.accent_color};
-            border: none;
-
-            font-size: 22px;
-            font-weight: 400;
-
-            padding-bottom: 4px;
-            padding-right: 6px;
-        }}
-
-        QToolButton:hover {{
-            color: white;
-        }}
-        """)
+        configure_tabs(self.tabs, self.plus_btn, self.accent_color)
 
         self.plus_btn.clicked.connect(lambda: self._add_tab(home=True))
 
@@ -359,20 +322,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             self._add_tab(url=url)
 
     def _shadow_resize_edges(self, pos):
-        """Determine which window edge is being dragged."""
-        if self.isMaximized() or self.isFullScreen():
-            return Qt.Edges()
-        margin = 7
-        edges = Qt.Edges()
-        if pos.x() < margin:
-            edges |= Qt.LeftEdge
-        elif pos.x() >= self.width() - margin:
-            edges |= Qt.RightEdge
-        if pos.y() < margin:
-            edges |= Qt.TopEdge
-        elif pos.y() >= self.height() - margin:
-            edges |= Qt.BottomEdge
-        return edges
+        return window_resize_edges(self, pos)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -411,7 +361,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         if getattr(self, "_shadow_mask_geometry", None) == geometry:
             return
         radius = self._window_corner_radius
-        self.setMask(rounded_window_region(self.width(), self.height(), radius))
+        apply_rounded_window_mask(self, radius)
         self._shadow_mask_geometry = geometry
 
     def showEvent(self, event):
@@ -751,23 +701,10 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             return
         state = getattr(view, "_native_tab_state", None)
         target = state.link_url if state is not None else ""
-        available = min(700, view.width() - 16)
-        if not target or available < 40 or view is not self.current_view():
+        if view is not self.current_view():
             label.hide()
             return
-        label.ensurePolished()
-        metrics = label.fontMetrics()
-        # Measure Qt's styled label instead of guessing border/padding widths.
-        label.setText("x")
-        inset = max(16, label.sizeHint().width() - metrics.horizontalAdvance("x") + 4)
-        text = metrics.elidedText(target, Qt.ElideRight, max(1, available - inset))
-        label.setText(text)
-        preferred = label.sizeHint()
-        width = min(available, preferred.width() + 4)
-        height = min(view.height(), max(preferred.height() + 2, metrics.height() + 14))
-        label.setGeometry(0, max(0, view.height() - height), width, height)
-        label.show()
-        label.raise_()
+        position_link_preview(label, view, target)
 
     def _add_tab(self, url=None, home=False):
         self._exit_video_fullscreen()
@@ -796,16 +733,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         preview.setLayoutDirection(Qt.LeftToRight)
         preview.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         preview.setFocusPolicy(Qt.NoFocus)
-        preview.setStyleSheet("""
-            QLabel#darkelfLinkPreview {
-                background: #171a20;
-                color: #e6e8ed;
-                border: 1px solid #363b45;
-                border-top-right-radius: 4px;
-                padding: 4px 6px;
-                font-size: 12px;
-            }
-        """)
+        _native_sheet(preview, 40)
         preview.hide()
         view._darkelf_link_preview = preview
         view._native_tab_state = NativeTabState()
@@ -1055,27 +983,19 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
 
         self.debounce_cleanup()
 
+    def _cycle_tab(self, forward):
+        idx = tab_cycle_index(self.tabs.count(), self.tabs.currentIndex(), forward)
+        if idx is not None:
+            select_tab(self.tabs, idx)
+            v = self.current_view()
+            if v:
+                v.setFocus()
+
     def next_tab(self):
-        idx = tab_cycle_index(self.tabs.count(), self.tabs.currentIndex(), True)
-        if idx is None:
-            return
-
-        self.tabs.setCurrentIndex(idx)
-
-        v = self.current_view()
-        if v:
-            v.setFocus()
+        self._cycle_tab(True)
 
     def prev_tab(self):
-        idx = tab_cycle_index(self.tabs.count(), self.tabs.currentIndex(), False)
-        if idx is None:
-            return
-
-        self.tabs.setCurrentIndex(idx)
-
-        v = self.current_view()
-        if v:
-            v.setFocus()
+        self._cycle_tab(False)
 
     def reset_zoom(self):
         v = self.current_view()

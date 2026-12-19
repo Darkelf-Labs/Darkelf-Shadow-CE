@@ -1,3 +1,4 @@
+from .native_qt import apply_native_sheet as _native_sheet
 # darkelf_console.py
 
 import math
@@ -87,18 +88,7 @@ class PillLabel(QLabel):
         self.color = QColor(color).name()
         color = self.color
         rgb = QColor(color)
-        self.setStyleSheet(f"""
-            QLabel {{
-                color: {color};
-                background: rgba({rgb.red()}, {rgb.green()}, {rgb.blue()}, 0.10);
-                border: 1px solid {color};
-                border-radius: 12px;
-                padding: 2px 10px;
-                font-family: {FONT_UI};
-                font-size: 11px;
-                font-weight: 700;
-            }}
-        """)
+        _native_sheet(self, 19, format(color), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(color), format(FONT_UI))
 
 
 class SectionTitle(QLabel):
@@ -109,15 +99,7 @@ class SectionTitle(QLabel):
         else:
             self.setText(title)
 
-        self.setStyleSheet(f"""
-            QLabel {{
-                color: {DARKELF_TEXT};
-                font-family: {FONT_UI};
-                font-size: 14px;
-                font-weight: 800;
-                padding: 4px 0;
-            }}
-        """)
+        _native_sheet(self, 20, format(DARKELF_TEXT), format(FONT_UI))
 
 
 class DarkelfCard(QFrame):
@@ -125,13 +107,7 @@ class DarkelfCard(QFrame):
         super().__init__(parent)
         self.setObjectName("DarkelfCard")
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setStyleSheet(f"""
-            QFrame#DarkelfCard {{
-                background: {DARKELF_PANEL};
-                border: 1px solid {DARKELF_BORDER};
-                border-radius: 14px;
-            }}
-        """)
+        _native_sheet(self, 21, format(DARKELF_PANEL), format(DARKELF_BORDER))
 
 
 # ------------------------------------------------------------
@@ -156,18 +132,7 @@ class ConsoleWidget(QPlainTextEdit):
         self.setMaximumBlockCount(5000)
 
         self.setFont(QFont("Menlo", 11))
-        self.setStyleSheet(f"""
-            QPlainTextEdit {{
-                background: {DARKELF_BG};
-                color: {DARKELF_TEXT};
-                border: 1px solid {DARKELF_BORDER};
-                border-radius: 12px;
-                padding: 10px;
-                selection-background-color: {DARKELF_ACCENT_2};
-                font-family: {FONT_MONO};
-                font-size: 12px;
-            }}
-        """)
+        _native_sheet(self, 22, format(DARKELF_BG), format(DARKELF_TEXT), format(DARKELF_BORDER), format(DARKELF_ACCENT_2), format(FONT_MONO))
 
         self.banner()
 
@@ -225,22 +190,7 @@ class InputLine(QLineEdit):
         self.setPlaceholderText("Enter a Darkelf command...")
         self.setMinimumHeight(34)
 
-        self.setStyleSheet(f"""
-            QLineEdit {{
-                background: {DARKELF_PANEL_2};
-                color: {DARKELF_TEXT};
-                border: 1px solid {DARKELF_BORDER};
-                border-radius: 10px;
-                padding: 7px 10px;
-                font-family: {FONT_MONO};
-                font-size: 12px;
-            }}
-
-            QLineEdit:focus {{
-                border: 1px solid {DARKELF_ACCENT};
-                background: #0d1320;
-            }}
-        """)
+        _native_sheet(self, 23, format(DARKELF_PANEL_2), format(DARKELF_TEXT), format(DARKELF_BORDER), format(FONT_MONO), format(DARKELF_ACCENT))
 
     def remember(self, command: str):
         self._commands.remember(command.strip())
@@ -587,33 +537,17 @@ class DarkelfInspector(QWidget):
         def create_stat_card(title):
 
             card = QFrame()
-            card.setStyleSheet(f"""
-                QFrame {{
-                    background: {DARKELF_CARD};
-                    border: 1px solid {DARKELF_BORDER};
-                    border-radius: 10px;
-                }}
-            """)
+            _native_sheet(card, 28, format(DARKELF_CARD), format(DARKELF_BORDER))
 
             v = QVBoxLayout(card)
             v.setContentsMargins(10, 8, 10, 8)
             v.setSpacing(4)
 
             title_lbl = QLabel(title)
-            title_lbl.setStyleSheet(f"""
-                color:{DARKELF_MUTED};
-                font-size:11px;
-                font-weight:600;
-                border:none;
-            """)
+            _native_sheet(title_lbl, 29, format(DARKELF_MUTED))
 
             value_lbl = QLabel("--")
-            value_lbl.setStyleSheet(f"""
-                color:{DARKELF_TEXT};
-                font-size:18px;
-                font-weight:700;
-                border:none;
-            """)
+            _native_sheet(value_lbl, 30, format(DARKELF_TEXT))
 
             v.addWidget(title_lbl)
             v.addWidget(value_lbl)
@@ -662,17 +596,7 @@ class DarkelfInspector(QWidget):
         self.quantum_chain.setMaximumHeight(90)
         self.quantum_chain.setPlainText("Unavailable")
 
-        self.quantum_chain.setStyleSheet(f"""
-            QPlainTextEdit {{
-                background:{DARKELF_PANEL};
-                border:1px solid {DARKELF_BORDER};
-                border-radius:8px;
-                color:{DARKELF_TEXT};
-                font-family:Menlo, Consolas, monospace;
-                font-size:11px;
-                padding:8px;
-            }}
-        """)
+        _native_sheet(self.quantum_chain, 24, format(DARKELF_PANEL), format(DARKELF_BORDER), format(DARKELF_TEXT))
 
         chain_layout.addWidget(self.quantum_chain)
 
@@ -700,33 +624,17 @@ class DarkelfInspector(QWidget):
         def create_stat_card(title):
 
             card = QFrame()
-            card.setStyleSheet(f"""
-                QFrame {{
-                    background: {DARKELF_CARD};
-                    border: 1px solid {DARKELF_BORDER};
-                    border-radius: 10px;
-                }}
-            """)
+            _native_sheet(card, 31, format(DARKELF_CARD), format(DARKELF_BORDER))
 
             v = QVBoxLayout(card)
             v.setContentsMargins(10, 8, 10, 8)
             v.setSpacing(4)
 
             title_lbl = QLabel(title)
-            title_lbl.setStyleSheet(f"""
-                color: {DARKELF_MUTED};
-                font-size: 11px;
-                font-weight: 600;
-                border: none;
-            """)
+            _native_sheet(title_lbl, 32, format(DARKELF_MUTED))
 
             value_lbl = QLabel("0")
-            value_lbl.setStyleSheet(f"""
-                color: {DARKELF_TEXT};
-                font-size: 18px;
-                font-weight: 700;
-                border: none;
-            """)
+            _native_sheet(value_lbl, 33, format(DARKELF_TEXT))
 
             v.addWidget(title_lbl)
             v.addWidget(value_lbl)
@@ -869,17 +777,7 @@ class DarkelfInspector(QWidget):
     macOS Keyboard Shortcuts
     """)
 
-        shortcuts.setStyleSheet(f"""
-            QPlainTextEdit {{
-                background: {DARKELF_PANEL};
-                border: 1px solid {DARKELF_BORDER};
-                border-radius: 10px;
-                color: {DARKELF_TEXT};
-                font-family: "Menlo";
-                font-size: 12px;
-                padding: 10px;
-            }}
-        """)
+        _native_sheet(shortcuts, 25, format(DARKELF_PANEL), format(DARKELF_BORDER), format(DARKELF_TEXT))
 
         layout.addWidget(shortcuts)
 
@@ -1009,17 +907,7 @@ class DarkelfInspector(QWidget):
     Integrated Runtime Diagnostics
     """)
 
-        help_text.setStyleSheet(f"""
-            QPlainTextEdit {{
-                background: {DARKELF_PANEL};
-                border: 1px solid {DARKELF_BORDER};
-                border-radius: 10px;
-                color: {DARKELF_TEXT};
-                font-family: "Menlo";
-                font-size: 12px;
-                padding: 10px;
-            }}
-        """)
+        _native_sheet(help_text, 26, format(DARKELF_PANEL), format(DARKELF_BORDER), format(DARKELF_TEXT))
 
         layout.addWidget(help_text)
 
@@ -1391,355 +1279,4 @@ class DarkelfInspector(QWidget):
     def init_theme(self):
         rgb = QColor(self.accent_color)
         surface = "transparent" if getattr(self, "_floating_surface", False) else DARKELF_BG
-        self.setStyleSheet(f"""
-
-        QWidget {{
-            background: {surface};
-            color: {DARKELF_TEXT};
-            font-family: {FONT_UI};
-            font-size: 12px;
-        }}
-
-        /* =====================================================
-        Header
-        ===================================================== */
-
-        QFrame#DevToolsHeader {{
-            background: qlineargradient(
-                x1:0, y1:0,
-                x2:1, y2:0,
-                stop:0 #0b1017,
-                stop:1 #121923
-            );
-
-            border: 1px solid {DARKELF_BORDER};
-            border-radius: 14px;
-        }}
-
-    QLabel#DevToolsTitle {{
-            color: white;
-            font-size: 20px;
-            font-weight: 800;
-        }}
-
-        QLabel#DevToolsSubtitle {{
-            color: {DARKELF_MUTED};
-            font-size: 11px;
-        }}
-
-        /* =====================================================
-        Tabs
-        ===================================================== */
-
-        QTabWidget::pane {{
-            border: 1px solid {DARKELF_BORDER};
-            background: {DARKELF_PANEL};
-            border-radius: 12px;
-            top: -1px;
-        }}
-
-        QTabBar::tab {{
-
-            background: transparent;
-
-            color: {DARKELF_MUTED};
-
-            min-width: 105px;
-
-            padding: 9px 18px;
-
-            margin-right: 4px;
-
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-        }}
-
-        QTabBar::tab:selected {{
-
-            color: white;
-
-            background: rgba({rgb.red()},{rgb.green()},{rgb.blue()},.14);
-
-            border-bottom: 2px solid {self.accent_color};
-        }}
-
-        QTabBar::tab:hover {{
-
-            color: white;
-
-            background: rgba(255,255,255,.05);
-        }}
-
-        /* =====================================================
-        Console
-        ===================================================== */
-
-        QPlainTextEdit,
-        QTextEdit {{
-
-            background: #070a0f;
-
-            color: {DARKELF_TEXT};
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 12px;
-
-            selection-background-color: {self.accent_color};
-
-            padding: 8px;
-
-            font-family: {FONT_MONO};
-
-            font-size: 12px;
-        }}
-
-        /* =====================================================
-        Tree
-        ===================================================== */
-
-        QTreeWidget {{
-
-            background: #090d13;
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 10px;
-
-            outline: none;
-        }}
-
-        QTreeWidget::item {{
-
-            padding: 4px;
-        }}
-
-        QTreeWidget::item:selected {{
-
-            background: rgba({rgb.red()},{rgb.green()},{rgb.blue()},.18);
-
-            color: white;
-        }}
-
-        /* =====================================================
-        Tables
-        ===================================================== */
-
-        QTableWidget {{
-
-            background: #090d13;
-
-            alternate-background-color: #0e131b;
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 10px;
-
-            gridline-color: #1d2d40;
-
-            selection-background-color: rgba({rgb.red()},{rgb.green()},{rgb.blue()},.20);
-        }}
-
-        QHeaderView::section {{
-
-            background: #10161f;
-
-            color: white;
-
-            padding: 6px;
-
-            border: none;
-
-            border-bottom: 1px solid {DARKELF_BORDER};
-        }}
-
-        /* =====================================================
-        Lists
-        ===================================================== */
-
-        QListWidget {{
-
-            background: #090d13;
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 10px;
-        }}
-
-        QListWidget::item {{
-
-            padding: 8px;
-        }}
-
-        QListWidget::item:selected {{
-
-            background: rgba({rgb.red()},{rgb.green()},{rgb.blue()},.16);
-        }}
-
-        /* =====================================================
-        Input
-        ===================================================== */
-
-        QLineEdit {{
-
-            background: #10161f;
-
-            color: white;
-    
-            border: 1px solid {DARKELF_BORDER};
-    
-            border-radius: 10px;
-
-            padding: 7px 10px;
-
-            selection-background-color: {self.accent_color};
-
-            font-family: {FONT_MONO};
-        }}
-
-        QLineEdit:focus {{
-
-            border: 1px solid {self.accent_color};
-        }}
-
-        /* =====================================================
-        Buttons
-        ===================================================== */
-
-        QPushButton {{
-
-            background: #161d28;
-
-            color: white;
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 10px;
-
-            padding: 7px 14px;
-        }}
-
-        QPushButton:hover {{
-
-            background: #202938;
-        }}
-
-        QPushButton:pressed {{
-
-            background: #111722;
-        }}
-
-        QPushButton#AccentButton {{
-
-            background: {self.accent_color};
-
-            color: white;
-
-            border: none;
-
-            font-weight: 700;
-        }}
-
-        QPushButton#AccentButton:hover {{
-    
-            background: {self.accent_color};
-        }}
-
-        /* =====================================================
-        Splitters
-        ===================================================== */
-
-        QSplitter::handle {{
-
-            background: #151c26;
-        }}
-
-        QSplitter::handle:horizontal {{
-
-            width: 2px;
-        }}
-
-        QSplitter::handle:vertical {{
-
-            height: 2px;
-        }}
-
-        /* =====================================================
-        Status Strip
-        ===================================================== */
-
-        QFrame#StatusStrip {{
-
-            background: #0b1017;
-
-            border: 1px solid {DARKELF_BORDER};
-
-            border-radius: 10px;
-        }}
-
-        QLabel#StatusText {{
-
-            color: {DARKELF_MUTED};
-
-            padding-left: 4px;
-        }}
-
-        /* =====================================================
-        Scrollbars
-        ===================================================== */
-
-        QScrollBar:vertical {{
-
-            background: transparent;
-
-            width: 10px;
-        }}
-
-        QScrollBar::handle:vertical {{
-
-            background: #2d3748;
-
-            border-radius: 5px;
-
-            min-height: 28px;
-        }}
-
-        QScrollBar::handle:vertical:hover {{
-
-            background: {self.accent_color};
-        }}
-
-        QScrollBar::add-line:vertical,
-        QScrollBar::sub-line:vertical {{
-
-            height: 0px;
-        }}
-
-        QScrollBar:horizontal {{
-
-            background: transparent;
-
-            height: 10px;
-        }}
-
-        QScrollBar::handle:horizontal {{
-
-            background: #2d3748;
-
-            border-radius: 5px;
-
-            min-width: 28px;
-        }}
-
-        QScrollBar::handle:horizontal:hover {{
-
-            background: {self.accent_color};
-        }}
-
-        QScrollBar::add-line:horizontal,
-        QScrollBar::sub-line:horizontal {{
-
-            width: 0px;
-        }}
-
-        """)
+        _native_sheet(self, 27, format(surface), format(DARKELF_TEXT), format(FONT_UI), format(DARKELF_BORDER), format(DARKELF_MUTED), format(DARKELF_BORDER), format(DARKELF_PANEL), format(DARKELF_MUTED), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(self.accent_color), format(DARKELF_TEXT), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(self.accent_color), format(DARKELF_BORDER), format(self.accent_color), format(self.accent_color), format(DARKELF_BORDER), format(DARKELF_MUTED), format(self.accent_color), format(self.accent_color))

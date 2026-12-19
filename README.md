@@ -1,6 +1,6 @@
-# Darkelf Shadow CE 7.3.0
+# Darkelf Shadow CE 7.5.5
 
-Privacy-focused browsing with a hybrid Rust, C++, Python,
+Privacy-focused browsing with a hybrid Rust, C++, Objective-C++, Python,
 JavaScript and Chromium architecture.
 
 [Website](https://darkelfbrowser.com/) |
@@ -9,9 +9,9 @@ JavaScript and Chromium architecture.
 [Native PyPI](https://pypi.org/project/darkelf-native/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## Release 7.3.0
+## Release 7.5.5
 
-Darkelf Shadow CE 7.3.0 integrates the mandatory
+Darkelf Shadow CE 7.5.5 integrates the mandatory
 Darkelf Native 6.0.1 Rust backend.
 
 The application combines native filtering, browser services,
@@ -22,9 +22,9 @@ with a customized Chromium runtime in the official macOS DMG.
 
 | Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.3.0 |
+| Darkelf Shadow CE | 7.5.5 |
 | Darkelf Native | 6.0.1 |
-| Python | CPython 3.14 |
+| Python | CPython 3.14.10 |
 | PySide6 | 6.12.1 |
 | Qt | 6.12.1 |
 | Custom QtWebEngine | 6.140.0 |
@@ -39,20 +39,25 @@ with a customized Chromium runtime in the official macOS DMG.
 | Language | Responsibilities |
 | --- | --- |
 | Rust | Filtering, security policies, browser services, state management and native processing |
-| C++ | Native Qt window and toolbar bridges |
+| C++ | Native Qt UI, widgets, downloads, menus, tabs, panels, icons, palettes and stylesheets |
+| Objective-C++ | Native macOS window integration and corners |
 | Python | PySide6 integration, application orchestration and UI |
 | JavaScript | Chromium content scripts and browser-side protection |
 | HTML | Native homepage template |
 
-Rust filtering is mandatory. Compatible C++ bridges are
-used when available, with Python-based Qt configuration
-available as a fallback for those bridges.
+Both the Rust filtering backend and the unified native Qt
+bridge are mandatory in Darkelf Shadow CE 7.5.5.
 
-There is no legacy Python filtering engine fallback.
+The native Qt bridge is implemented in C++ and Objective-C++
+and built against Qt 6.12.1.
+
+There is no legacy Python filtering or Qt bridge fallback.
 
 ## Privacy and security
 
-- Hardened off-the-record browsing.
+- Memory-based HTTP caching and non-persistent cookies.
+- Off-the-record profile for source-based launches.
+- Dedicated browser profile in the official macOS application.
 - Mandatory native Rust network filtering.
 - Advertisement and tracker filtering.
 - Cosmetic and procedural filtering.
@@ -128,8 +133,8 @@ wheel availability before installing on other platforms.
 
 Download the published release assets:
 
-- Darkelf-Shadow-7.3.0.dmg
-- Darkelf-Shadow-7.3.0.dmg.sha256
+- Darkelf-Shadow-7.5.5.dmg
+- Darkelf-Shadow-7.5.5.dmg.sha256
 
 From:
 
@@ -137,55 +142,28 @@ https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases
 
 Verify the downloaded DMG:
 
-    shasum -a 256 -c Darkelf-Shadow-7.3.0.dmg.sha256
+    shasum -a 256 -c Darkelf-Shadow-7.5.5.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
 The official DMG includes the customized QtWebEngine
 runtime and packaged macOS integrations.
 
-### Python package
+### Python package availability
 
-After both compatible packages are published to PyPI:
+Darkelf Shadow CE 7.5.5 requires a platform-specific
+native Qt bridge in addition to Darkelf Native 6.0.1.
 
-    pipx install darkelf-shadow==7.3.0 --python python3.14
+The 7.5.5 Python distribution is pending native bridge
+packaging and runtime validation.
 
-Launch:
+The existing Darkelf Native 6.0.1 wheels remain available
+for macOS ARM64, Windows x64, Linux x64 and Linux ARM64.
 
-    darkelf-shadow
+Native Rust wheel availability does not imply full browser
+compatibility on every platform.
 
-Upgrade an existing installation:
-
-    pipx upgrade darkelf-shadow
-
-The Python distribution requires:
-
-- CPython 3.14
-- PySide6 >= 6.12.1
-- Darkelf Native 6.0.1
-
-Standard PySide6 installations do not automatically
-include the custom QtWebEngine patches, native macOS
-authentication integration or packaged C++ bridge
-libraries distributed with the official DMG.
-
-### Windows
-
-Once compatible native and PySide6 wheels are published
-and validated:
-
-    pipx install darkelf-shadow==7.3.0 --python 3.14
-
-### Linux
-
-Once compatible native and PySide6 wheels are published
-and validated:
-
-    pipx install darkelf-shadow==7.3.0 --python python3.14
-
-Linux native wheels target manylinux 2.28.
-
-Platform-specific runtime dependencies may be required.
+The validated application distribution targets macOS ARM64.
 
 ## Development
 
@@ -207,15 +185,23 @@ Build the mandatory native backend:
     cargo test --locked
     maturin develop --release --locked
     python smoke_test.py
-    python -O smoke_test.py
 
 Install the browser:
 
     cd ..
     python -m pip install -e .
-    ruff check .
-    python -m compileall -q shadow main.py
+    export QT_SDK="/path/to/Qt/6.12.1/macos"
+    bash native-build/build-native.sh
+    export DYLD_FRAMEWORK_PATH="$QT_SDK/lib"
+    python native-build/smoke-native.py
     python main.py
+
+The custom Chromium runtime additionally requires the
+matching Darkelf QtWebEngine build and runtime configuration.
+
+The official release script uses the developer's local
+build environment and requires the corresponding Qt SDK,
+engine staging directory and signing configuration.
 
 ## Native regression tests
 
@@ -242,14 +228,10 @@ Enable diagnostics:
 
     DARKELF_DIAGNOSTICS=1 python main.py
 
-Successful native initialization is indicated by:
+Successful native initialization includes:
 
-    Mandatory unified native runtime initialized
-
-When compatible C++ bridges are installed:
-
-    Native C++ window configured
-    Native C++ toolbar configured
+    Mandatory native filtering engines initialized
+    Native C++ toolbar buttons styled
 
 ## Custom QtWebEngine
 
@@ -273,6 +255,9 @@ See:
 - [LICENSE](LICENSE)
 - [QT_SOURCE.md](QT_SOURCE.md)
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)
+- [QT_RELINKING.md](QT_RELINKING.md)
+- [CHANGELOG.md](CHANGELOG.md)
 - [Darkelf Native](darkelf-native/README.md)
 - [Native Release Notes](darkelf-native/RELEASE_NOTES.md)
 

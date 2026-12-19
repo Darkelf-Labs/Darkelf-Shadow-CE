@@ -1,7 +1,8 @@
 """Darkelf Shadow: frameless traffic lights and visual window arrangement menu."""
+from .native_qt import apply_native_sheet as _native_sheet
 
-from PySide6.QtCore import Qt, QEvent, QPoint, QTimer, QRectF, QRect
-from PySide6.QtGui import QCursor, QColor, QPainter, QPen, QBrush
+from PySide6.QtCore import Qt, QEvent, QTimer
+from PySide6.QtGui import QCursor, QColor
 from PySide6.QtWidgets import (
     QWidget,
     QPushButton,
@@ -12,6 +13,9 @@ from PySide6.QtWidgets import (
     QFrame,
     QApplication,
 )
+
+
+from .native_qt import paint_light, paint_panel, paint_preview, position_arrangement_popup, arrangement_hovered, tile_window
 
 
 class _TrafficLight(QPushButton):
@@ -31,25 +35,10 @@ class _TrafficLight(QPushButton):
         self.setFlat(True)
         self.setText("")
         self.setAutoDefault(False)
-        self.setStyleSheet("border: none; background: transparent; padding: 0;")
+        _native_sheet(self, 0)
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(QPen(self._color.darker(135), 0.8))
-        painter.setBrush(self._color)
-        painter.drawEllipse(QRectF(0.8, 0.8, 12.4, 12.4))
-        if self._hovered:
-            painter.setPen(QPen(QColor("#343039"), 1.4))
-            if self._glyph == "×":
-                painter.drawLine(5, 5, 9, 9)
-                painter.drawLine(9, 5, 5, 9)
-            elif self._glyph == "−":
-                painter.drawLine(4, 7, 10, 7)
-            else:
-                painter.drawLine(4, 7, 10, 7)
-                painter.drawLine(7, 4, 7, 10)
-        painter.end()
+        paint_light(self, self._color, self._glyph, self._hovered)
 
     def enterEvent(self, event):
         self._hovered = True
@@ -70,34 +59,7 @@ class _LayoutPreview(QWidget):
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
 
     def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.scale(self.width() / 100, self.height() / 54)
-        frame = QRectF(3, 3, 94, 48)
-        p.setPen(QPen(QColor("#536071"), 1))
-        p.setBrush(QColor("#151b26"))
-        p.drawRoundedRect(frame, 5, 5)
-        x, y, w, h = 6.0, 6.0, 88.0, 42.0
-        cells = []
-        key = self.layout_id
-        if key in ("left", "right"):
-            cells = [(x, y, w / 2 - 1, h, key == "left"), (x + w / 2 + 1, y, w / 2 - 1, h, key == "right")]
-        elif key in ("third_left", "third_center", "third_right"):
-            active = {"third_left": 0, "third_center": 1, "third_right": 2}[key]
-            cells = [(x + i * w / 3 + 1, y, w / 3 - 2, h, i == active) for i in range(3)]
-        elif key.startswith("quarter_"):
-            active = {"quarter_tl": 0, "quarter_tr": 1, "quarter_bl": 2, "quarter_br": 3}[key]
-            cells = [(x + (i % 2) * w / 2 + 1, y + (i // 2) * h / 2 + 1, w / 2 - 2, h / 2 - 2, i == active) for i in range(4)]
-        elif key == "maximize":
-            cells = [(x, y, w, h, True)]
-        else:
-            cells = [(x + 12, y + 2, w - 24, h - 4, True)]
-        for cx, cy, cw, ch, selected in cells:
-            c = QColor(self.accent) if selected else QColor("#343c4e")
-            p.setPen(Qt.NoPen)
-            p.setBrush(QBrush(c))
-            p.drawRoundedRect(QRectF(cx, cy, cw, ch), 3, 3)
-        p.end()
+        paint_preview(self, QColor(self.accent), self.layout_id)
 
 
 class _LayoutTile(QPushButton):
@@ -106,11 +68,7 @@ class _LayoutTile(QPushButton):
         self.setObjectName("ShadowLayoutTile")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(100, 72)
-        self.setStyleSheet(
-            "QPushButton#ShadowLayoutTile {background:#111722; border:1px solid #30394b; border-radius:10px;}"
-            f"QPushButton#ShadowLayoutTile:hover {{background:#1a2130; border:1px solid {accent};}}"
-            "QPushButton#ShadowLayoutTile:pressed {background:#252d3d;}"
-        )
+        _native_sheet(self, 1, format(accent))
         box = QVBoxLayout(self)
         box.setContentsMargins(4, 4, 4, 4)
         box.setSpacing(3)
@@ -118,7 +76,7 @@ class _LayoutTile(QPushButton):
         box.addWidget(preview, alignment=Qt.AlignHCenter)
         title = QLabel(label, self)
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("color:#e8edf6; background:transparent; font-size:11px; font-weight:600;")
+        _native_sheet(title, 2)
         title.setAttribute(Qt.WA_TransparentForMouseEvents)
         box.addWidget(title)
         self.clicked.connect(callback)
@@ -130,12 +88,7 @@ class _ArrangementPanel(QFrame):
         self.accent = QColor("#A855F7")
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(QPen(self.accent, 1))
-        painter.setBrush(QColor("#080b11"))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14)
-        painter.end()
+        paint_panel(self, self.accent)
 
 
 class ShadowTitleBar(QWidget):
@@ -148,7 +101,7 @@ class ShadowTitleBar(QWidget):
         self.setMouseTracking(True)
         self.setObjectName("ShadowTitleBar")
         self.setFixedHeight(32)
-        self.setStyleSheet("QWidget#ShadowTitleBar {background:#050609;}")
+        _native_sheet(self, 3)
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 0, 12, 0)
         row.setSpacing(8)
@@ -209,14 +162,7 @@ class ShadowTitleBar(QWidget):
         self._hover_timer.stop()
         if not self.menu.isVisible():
             self.refresh_outline()
-            self.menu.adjustSize()
-            pos = self.green_button.mapToGlobal(QPoint(0, self.green_button.height() + 2))
-            screen = self.green_button.screen() or QApplication.primaryScreen()
-            if screen is not None:
-                area = screen.availableGeometry()
-                pos.setX(max(area.left(), min(pos.x(), area.right() - self.menu.width() + 1)))
-                pos.setY(max(area.top(), min(pos.y(), area.bottom() - self.menu.height() + 1)))
-            self.menu.move(pos)
+            position_arrangement_popup(self.green_button, self.menu)
             self.menu.show()
             self._outside_ticks = 0
             self._dismiss_timer.start()
@@ -229,11 +175,7 @@ class ShadowTitleBar(QWidget):
             self.menu.hide()
             self._dismiss_timer.stop()
             return
-        button = QRect(self.green_button.mapToGlobal(QPoint(0, 0)), self.green_button.size())
-        panel = self.menu.frameGeometry()
-        # Include the small gap between the control and panel.
-        hover_area = button.united(panel).adjusted(-4, -4, 4, 4)
-        if hover_area.contains(QCursor.pos()):
+        if arrangement_hovered(self.green_button, self.menu):
             self._outside_ticks = 0
         else:
             self._outside_ticks += 1
@@ -266,12 +208,12 @@ class ShadowTitleBar(QWidget):
         self.menu.update()
         content = QWidget(self.menu)
         content.setObjectName("ShadowArrangementContent")
-        content.setStyleSheet("QWidget#ShadowArrangementContent {background:#080b11; border-radius:12px;}")
+        _native_sheet(content, 4)
         outer = QVBoxLayout(content)
         outer.setContentsMargins(8, 7, 8, 8)
         outer.setSpacing(6)
         heading = QLabel("Window Arrangement", content)
-        heading.setStyleSheet("color:#f5f6fb; font-size:14px; font-weight:700;")
+        _native_sheet(heading, 5)
         outer.addWidget(heading)
         hint = QLabel("Click green for fullscreen", content)
         hint.setStyleSheet("color:#9ca8ba; font-size:10px;")
@@ -302,11 +244,7 @@ class ShadowTitleBar(QWidget):
         outer.addLayout(grid)
         fullscreen = QPushButton("⛶   Enter / Exit Fullscreen", content)
         fullscreen.setCursor(Qt.PointingHandCursor)
-        fullscreen.setStyleSheet(
-            "QPushButton {color:#f2f4fa; background:#161c27; border:1px solid #384255; "
-            "border-radius:9px; padding:7px; font-weight:600; text-align:left;}"
-            f"QPushButton:hover {{border-color:{accent}; background:#252b39;}}"
-        )
+        _native_sheet(fullscreen, 6, format(accent))
         fullscreen.clicked.connect(lambda: (self.menu.hide(), QTimer.singleShot(0, self._window.toggle_fullscreen)))
         outer.addWidget(fullscreen)
         old_layout.addWidget(content)
@@ -319,18 +257,7 @@ class ShadowTitleBar(QWidget):
             self._window.showMaximized()
 
     def tile(self, column, row, width_columns, columns, rows=1):
-        window = self._window
-        if window.isFullScreen() or window.isMaximized():
-            window.showNormal()
-        screen = window.screen() or QApplication.primaryScreen()
-        if screen is None:
-            return
-        area = screen.availableGeometry()
-        left = area.x() + round(area.width() * column / columns)
-        right = area.x() + round(area.width() * (column + width_columns) / columns)
-        top = area.y() + round(area.height() * row / rows)
-        bottom = area.y() + round(area.height() * (row + 1) / rows)
-        window.setGeometry(left, top, max(1, right - left), max(1, bottom - top))
+        tile_window(self._window, column, row, width_columns, columns, rows)
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton:

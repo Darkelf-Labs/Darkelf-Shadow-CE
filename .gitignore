@@ -58,3 +58,13 @@ dist/
 *.bak.*
 *-backup
 *-backup/
+
+# Darkelf native build artifacts
+shadow/_native/
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.tmp
+*.cer
+*.bak*

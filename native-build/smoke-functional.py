@@ -1,0 +1,18 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QTabWidget
+from shadow.native_qt import window_resize_edges, position_link_preview, select_tab
+app = QApplication([])
+w = QMainWindow(); w.resize(800, 600)
+assert window_resize_edges(w, QPoint(0, 0)) == (Qt.LeftEdge | Qt.TopEdge)
+assert window_resize_edges(w, QPoint(799, 599)) == (Qt.RightEdge | Qt.BottomEdge)
+assert not window_resize_edges(w, QPoint(400, 300))
+v = QWidget(); v.resize(400, 200); l = QLabel(v)
+position_link_preview(l, v, 'https://example.org/' + 'x'*500)
+assert not l.isHidden() and l.width() <= 384 and l.geometry().bottom() == 199
+position_link_preview(l, v, ''); assert l.isHidden()
+t = QTabWidget(); t.addTab(QWidget(), 'A'); t.addTab(QWidget(), 'B')
+select_tab(t, 1); assert t.currentIndex() == 1
+print('Native functional UI checks passed')

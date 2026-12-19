@@ -1,3 +1,4 @@
+from .native_qt import apply_native_sheet as _native_sheet
 # shadow/browser_features.py
 
 import gc
@@ -171,30 +172,7 @@ class BrowserFeaturesMixin:
 
         card = QFrame()
 
-        card.setStyleSheet(f"""
-        QFrame {{
-            background:#11161d;
-            border:1px solid #242b36;
-            border-radius:16px;
-        }}
-
-        QLabel {{
-            background:transparent;
-            color:white;
-        }}
-
-        QPushButton {{
-            background:#1a2028;
-            border:1px solid #313b48;
-            border-radius:10px;
-            color:white;
-            padding:6px 16px;
-        }}
-
-        QPushButton:hover {{
-            border:1px solid {self.accent_color};
-        }}
-        """)
+        _native_sheet(card, 8, format(self.accent_color))
 
         outer = QVBoxLayout(card)
         outer.setContentsMargins(18, 18, 18, 18)
@@ -212,34 +190,21 @@ class BrowserFeaturesMixin:
             icon.setPixmap(fav.pixmap(32, 32))
         else:
             icon.setText("🌐")
-            icon.setStyleSheet(f"""
-                background:{self.accent_color};
-                color:black;
-                border-radius:21px;
-                font-size:18px;
-                font-weight:bold;
-            """)
+            _native_sheet(icon, 17, format(self.accent_color))
 
         labels = QVBoxLayout()
 
         title_lbl = QLabel(title)
         title_lbl.setMaximumWidth(620)
         title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        title_lbl.setStyleSheet("""
-            font-size:16px;
-            font-weight:700;
-            color:white;
-        """)
+        _native_sheet(title_lbl, 9)
 
         url_lbl = QLabel(self._bookmark_display_url(url))
         url_lbl.setToolTip(url[:1024] if not url.startswith("data:") else "Internal Darkelf page")
         url_lbl.setMaximumWidth(620)
         url_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         url_lbl.setWordWrap(False)
-        url_lbl.setStyleSheet("""
-            color:#8f99a6;
-            font-size:12px;
-        """)
+        _native_sheet(url_lbl, 10)
 
         labels.addWidget(title_lbl)
         labels.addWidget(url_lbl)
@@ -287,11 +252,7 @@ class BrowserFeaturesMixin:
 
             empty.setAlignment(Qt.AlignCenter)
 
-            empty.setStyleSheet("""
-                color:#7b8592;
-                font-size:15px;
-                padding:50px;
-            """)
+            _native_sheet(empty, 18)
 
             self.bookmark_cards.insertWidget(0, empty)
 
@@ -307,7 +268,7 @@ class BrowserFeaturesMixin:
     # ------------------------------------------------
 
     def show_bookmark_manager(self):
-        from shadow.shadow_panels import ShadowFloatingPanel
+        from shadow.panel_controller import ShadowFloatingPanel
 
         # Reuse the existing nonmodal panel instead of stacking dialogs.
         existing = getattr(self, "_bookmark_panel", None)
@@ -325,53 +286,7 @@ class BrowserFeaturesMixin:
         self._bookmark_panel = floating
 
         self._bookmark_body = body
-        body.setStyleSheet(f"""
-        QWidget#BookmarkManagerBody {{
-            background:transparent;
-            border:none;
-        }}
-
-        QLabel {{
-            color:#e8edf5;
-            background:transparent;
-        }}
-
-        QFrame#panel {{
-            background:#111722;
-            border:1px solid #242e3b;
-            border-radius:14px;
-        }}
-
-        QFrame#listCard {{
-            background:#0f1520;
-            border:1px solid #212a36;
-            border-radius:12px;
-        }}
-
-        QPushButton {{
-            background:#141b27;
-            color:#e8edf5;
-            border:1px solid #2b3646;
-            border-radius:10px;
-            padding:8px 14px;
-        }}
-
-        QPushButton:hover {{
-            border:1px solid {self.accent_color};
-        }}
-
-        QPushButton#accent {{
-            background:{self.accent_color};
-            color:#05070b;
-            font-weight:700;
-            border:none;
-        }}
-
-        QScrollArea {{
-            border:none;
-            background:transparent;
-        }}
-        """)
+        _native_sheet(body, 11, format(self.accent_color), format(self.accent_color))
 
         root = QVBoxLayout(body)
         root.setContentsMargins(22, 20, 22, 18)
@@ -403,7 +318,7 @@ class BrowserFeaturesMixin:
 
         title_lbl = QLabel(page_title)
         self._bookmark_current_title = title_lbl
-        title_lbl.setStyleSheet("font-size:16px;font-weight:700;color:white;")
+        _native_sheet(title_lbl, 12)
 
         # Data URLs contain entire HTML documents and should not fill the UI.
         display_url = self._bookmark_display_url(page_url) if page_url else "No URL available"
@@ -437,7 +352,7 @@ class BrowserFeaturesMixin:
 
         # Saved list title
         list_title = QLabel("Saved Bookmarks")
-        list_title.setStyleSheet("font-size:14px;font-weight:700;color:#c9d4e0;padding-top:2px;")
+        _native_sheet(list_title, 13)
         root.addWidget(list_title)
 
         # Scroll list
@@ -445,9 +360,7 @@ class BrowserFeaturesMixin:
         self.bookmark_scroll.setWidgetResizable(True)
         self.bookmark_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.bookmark_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.bookmark_scroll.setStyleSheet(
-            "QScrollArea { border: 0; background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }"
-        )
+        _native_sheet(self.bookmark_scroll, 14)
 
         holder = QWidget()
         holder.setMinimumWidth(0)
@@ -629,51 +542,7 @@ class BrowserFeaturesMixin:
     def _update_find_bar_style(self):
         c = self.accent_color
 
-        self.find_bar.setStyleSheet(f"""
-        QFrame {{
-            background:#10131a;
-            border-top:1px solid #20242d;
-            border-bottom:1px solid #20242d;
-        }}
-
-        QLineEdit {{
-            background:#161b24;
-            color:white;
-            border:1px solid #252b36;
-            border-radius:8px;
-            padding:5px 10px;
-            selection-background-color:{c};
-            selection-color:black;
-        }}
-
-        QLineEdit:focus {{
-            border:1px solid {c};
-        }}
-
-        QLabel {{
-            color:#8f99a6;
-            background:transparent;
-            font-size:12px;
-        }}
-
-        QToolButton {{
-            background: transparent;
-            border: none;
-            color: #cfd8e3;
-            border-radius: 8px;
-
-            padding: 0;
-        }}
-
-        QToolButton:hover {{
-            color:{c};
-            background:rgba(255,255,255,.08);
-        }}
-
-        QToolButton:pressed {{
-            background: rgba(255,255,255,.15);
-        }}
-        """)
+        _native_sheet(self.find_bar, 15, format(c), format(c), format(c))
 
         for name, symbol, color in (
             ("find_prev_btn", "previous", "#cfd8e3"),
@@ -987,29 +856,7 @@ class BrowserFeaturesMixin:
         panel = QFrame(dlg)
         panel.setObjectName("NukePanelCard")
         outer.addWidget(panel)
-        panel.setStyleSheet(f"""
-            QDialog#DarkelfNukePanel {{ background: transparent; }}
-            QFrame#NukePanelCard {{
-                background-color: rgba(8, 11, 17, 215);
-                border: 1px solid {self.accent_color};
-                border-radius: 18px;
-            }}
-            QLabel {{ background: transparent; border: none; }}
-            QLabel#NukeTitle {{ color: #f2f4fa; font-size: 22px; font-weight: 700; }}
-            QLabel#NukeText {{ color: #a9b4c4; font-size: 13px; }}
-            QLabel#NukeWarning {{ color: #ff9696; font-size: 12px; }}
-            QPushButton {{
-                background: #161c27; color: #e9eef8;
-                border: 1px solid #384255; border-radius: 10px;
-                min-height: 38px; padding: 0 18px; font-size: 13px;
-            }}
-            QPushButton:hover {{ border-color: {self.accent_color}; background: #222a38; }}
-            QPushButton#NukeConfirm {{
-                background: #4b1d27; color: #ffe7e7;
-                border: 1px solid #b74b5a; font-weight: 700;
-            }}
-            QPushButton#NukeConfirm:hover {{ background: #692631; border-color: #ff7888; }}
-        """)
+        _native_sheet(panel, 16, format(self.accent_color), format(self.accent_color))
         content = QVBoxLayout(panel)
         content.setContentsMargins(26, 23, 26, 23)
         content.setSpacing(12)
@@ -1047,7 +894,7 @@ class BrowserFeaturesMixin:
         cancel.setFocus()
         # Keep the existing visible card size; let Core Animation draw its outline.
         if sys.platform == "darwin":
-            from shadow.window_corners import apply_macos_window_corners
+            from shadow.native_qt import apply_macos_window_corners
 
             def apply_nuke_outline():
                 if not dlg.isVisible():

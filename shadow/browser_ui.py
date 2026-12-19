@@ -1,10 +1,10 @@
+from . import native_qt as _native_style
 # --------------------------------------------------
 # Qt Core
 # --------------------------------------------------
 
 from PySide6.QtCore import (
     Qt,
-    QSize,
     QPoint,
     QPointF,
     QTimer,
@@ -112,7 +112,10 @@ class _LeftSubmenuStyle(QProxyStyle):
         super().drawPrimitive(element, option, painter, widget)
 
 
-class _AlignedToolbarMenu(QMenu):
+from shadow.native_qt import NativeMenu, align_toolbar_menu
+
+
+class _AlignedToolbarMenu(NativeMenu):
     """Anchor the toolbar popup to the browser's inside right edge."""
 
     def __init__(self, parent, button):
@@ -129,22 +132,10 @@ class _AlignedToolbarMenu(QMenu):
         if not self.isVisible():
             return
         button = self._anchor_button
-        window = button.window()
-        origin = window.mapToGlobal(QPoint(0, 0))
-        bounds = window.rect().translated(origin)
-        screen = button.screen() or QApplication.primaryScreen()
-        if screen is not None:
-            bounds = bounds.intersected(screen.availableGeometry())
-        if bounds.isEmpty():
-            return
-        anchor = button.mapToGlobal(QPoint(button.width(), button.height()))
-        width, height = self.width(), self.height()
-        x = max(bounds.left() + 4, min(anchor.x() - width, bounds.right() - width - 3))
-        y = max(bounds.top() + 4, min(anchor.y() + 2, bounds.bottom() - height - 3))
-        self.move(x, y)
+        align_toolbar_menu(self, button)
 
 
-class _SpacedScriptShieldMenu(QMenu):
+class _SpacedScriptShieldMenu(NativeMenu):
     """Keep native submenu handling, but separate the two popup borders."""
 
     GAP = 8
@@ -156,25 +147,7 @@ class _SpacedScriptShieldMenu(QMenu):
         QTimer.singleShot(0, self._position_next_to_parent)
 
     def _position_next_to_parent(self):
-        parent = self.parentWidget()
-        if not self.isVisible() or not isinstance(parent, QMenu):
-            return
-        rect = parent.frameGeometry()
-        anchor = parent.mapToGlobal(parent.actionGeometry(self.menuAction()).topLeft())
-        screen = QApplication.screenAt(rect.center()) or parent.screen()
-        bounds = screen.availableGeometry()
-        width, height = self.width(), self.height()
-        left = rect.left() - width - self.GAP
-        right = rect.right() + 1 + self.GAP
-        if left >= bounds.left():
-            x = left
-        elif right + width - 1 <= bounds.right():
-            x = right
-        else:
-            # On narrow screens prefer visibility over an impossible gap.
-            x = max(bounds.left(), min(left, bounds.right() - width + 1))
-        y = max(bounds.top(), min(anchor.y(), bounds.bottom() - height + 1))
-        self.move(x, y)
+        _native_style.position_shield_menu(self)
 
 
 class BrowserUIMixin:
@@ -191,24 +164,7 @@ class BrowserUIMixin:
     def _update_urlbar_style(self):
         c = self.accent_color
 
-        self.addr.setStyleSheet(f"""
-        QLineEdit {{
-            background: #10131a;
-            color: #eafaf0;
-
-            border: 1px solid #252b36;
-            border-radius: 12px;
-
-            padding: 8px 12px;
-
-            selection-background-color: {c};
-            selection-color: #0a0b10;
-        }}
-
-        QLineEdit:focus {{
-            border: 1px solid {c};
-        }}
-        """)
+        _native_style.style_0(self.addr, c, c)
 
     def show_page_context_menu(self, view, pos):
 
@@ -313,47 +269,10 @@ class BrowserUIMixin:
     # Toolbar
 
     def make_outline_lock_icon(self, color="#ffffff", size=24):
-        pix = QPixmap(size, size)
-        pix.fill(Qt.transparent)
-
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.Antialiasing)
-
-        pen = QPen(QColor(color))
-        pen.setWidth(2)
-        p.setPen(pen)
-
-        body_w = size * 0.42
-        body_h = size * 0.34
-
-        x = (size - body_w) / 2
-        y = size * 0.48
-
-        p.drawRoundedRect(x, y, body_w, body_h, 2, 2)
-
-        p.drawArc(int(x), int(size * 0.18), int(body_w), int(size * 0.50), 0, 180 * 16)
-
-        p.end()
-        return QIcon(pix)
+        return _native_style.draw_local_icon(color, size, 0)
 
     def _make_clear_x_icon(self, color="#ffffff", size=24):
-        pix = QPixmap(size, size)
-        pix.fill(Qt.transparent)
-
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.Antialiasing)
-
-        pen = QPen(QColor(color))
-        pen.setWidth(2)
-        pen.setCapStyle(Qt.RoundCap)
-        p.setPen(pen)
-
-        m = size * 0.25  # margin
-        p.drawLine(QPointF(m, m), QPointF(size - m, size - m))
-        p.drawLine(QPointF(size - m, m), QPointF(m, size - m))
-
-        p.end()
-        return QIcon(pix)
+        return _native_style.draw_local_icon(color, size, 1)
 
     def _reload_script_shield_tabs(self):
         from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -407,7 +326,7 @@ class BrowserUIMixin:
     def _make_toolbar(self):
 
         tb = QToolBar()
-        from .native_toolbar import configure_toolbar
+        from .native_qt import configure_toolbar
 
         configure_toolbar(tb)
 
@@ -416,23 +335,7 @@ class BrowserUIMixin:
         self.menu_btn.setText("≡")
         self.menu_btn.setFixedSize(40, 40)
 
-        self.menu_btn.setStyleSheet(f"""
-        QToolButton {{
-            background: transparent;
-            color: white;
-            border: none;
-
-            font-size: 28px;
-            font-weight: 900;
-
-            padding: 0px;
-            margin: 0px;
-        }}
-
-        QToolButton:hover {{
-            color: {self.accent_color};
-        }}
-        """)
+        _native_style.style_1(self.menu_btn, self.accent_color)
 
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
 
@@ -650,34 +553,15 @@ class BrowserUIMixin:
 
         self.bookmark_btn.setFixedSize(36, 36)
 
-        toolbar_button_style = """
-        QToolButton {
-            background: transparent;
-            border: none;
-            border-radius: 10px;
-        }
-
-        QToolButton:hover {
-            background: rgba(255,255,255,.08);
-        }
-
-        QToolButton:pressed {
-            background: rgba(255,255,255,.15);
-        }
-        """
-
-        self.bookmark_btn.setStyleSheet(toolbar_button_style)
-        for action in (self.back_action, self.fwd_action, self.reload_action):
-            button = tb.widgetForAction(action)
-            if isinstance(button, QToolButton):
-                button.setAutoRaise(True)
-                button.setStyleSheet(toolbar_button_style)
-
         self.bookmark_btn.clicked.connect(self.bookmark_current_page)
 
         tb.addWidget(self.bookmark_btn)
 
         tb.addWidget(self.menu_btn)
+
+        from .native_qt import configure_toolbar_buttons
+
+        configure_toolbar_buttons(tb, self.bookmark_btn, (self.back_action, self.fwd_action, self.reload_action))
 
         def update_js_icon():
             enabled = self.java_action.isChecked()
@@ -694,7 +578,7 @@ class BrowserUIMixin:
     # Toolbar UI Helpers
 
     def show_darkelf_inspector(self):
-        from shadow.shadow_panels import open_inspector_panel
+        from shadow.panel_controller import open_inspector_panel
 
         open_inspector_panel(self)
 
@@ -713,7 +597,7 @@ class BrowserUIMixin:
         inspector.webview = view
 
     def show_settings_dialog(self):
-        from shadow.shadow_panels import open_settings_panel
+        from shadow.panel_controller import open_settings_panel
 
         open_settings_panel(self)
 
@@ -738,14 +622,7 @@ class BrowserUIMixin:
 
         # update Qt highlight palette (text selection, menus, etc.)
         app = QApplication.instance()
-        palette = app.palette()
-        palette.setColor(QPalette.Text, QColor(c))
-        palette.setColor(QPalette.ButtonText, QColor(c))
-        palette.setColor(QPalette.Highlight, QColor(c))
-        palette.setColor(QPalette.HighlightedText, QColor("#0a0b10"))
-        palette.setColor(QPalette.Link, QColor(c))
-        palette.setColor(QPalette.LinkVisited, QColor(c))
-        app.setPalette(palette)
+        _native_style.apply_accent_palette(c)
 
         # update toolbar icons
         self.back_action.setIcon(make_nav_arrow_icon("left", c, 22))
@@ -753,74 +630,15 @@ class BrowserUIMixin:
         self.reload_action.setIcon(make_reload_icon(c, 22))
 
         if hasattr(self, "menu_btn"):
-            self.menu_btn.setStyleSheet(f"""
-            QToolButton {{
-                background: transparent;
-                color: white;
-                border: none;
-
-                font-size: 28px;
-                font-weight: 900;
-            }}
-
-            QToolButton:hover {{
-                color: {c};
-            }}
-            """)
+            _native_style.style_4(self.menu_btn, c)
 
         self._update_urlbar_style()
 
         # update diamond palette button
-        self.color_btn.setStyleSheet(f"""
-        QToolButton {{
-            background: transparent;
-            color: {c};
-            border: none;
-            font-size: 16px;
-        }}
-
-        QToolButton:hover {{
-            color: white;
-        }}
-        """)
+        _native_style.style_2(self.color_btn, c)
 
         if hasattr(self, "menu_btn") and self.menu_btn.menu():
-            self.menu_btn.menu().setStyleSheet(f"""
-            QMenu {{
-                background: rgba(11,15,20,248);
-                border: 1px solid {c};
-                border-radius: 14px;
-                padding: 8px;
-            }}
-
-            QMenu::item {{
-                color: white;
-                font-size: 14px;
-                padding: 11px 30px 11px 15px;
-                margin: 2px;
-                border-radius: 10px;
-            }}
-
-            QMenu::item:selected {{
-                background: rgba({color.red()},{color.green()},{color.blue()},0.20);
-                border: 1px solid {c};
-                color: white;
-            }}
-
-            QMenu#darkelfToolbarMenu::right-arrow {{
-                image: none;
-                width: 1px;
-                height: 1px;
-                background: transparent;
-                border: none;
-            }}
-
-            QMenu::separator {{
-                height:1px;
-                background:#222;
-                margin:6px 8px;
-            }}
-            """)
+            _native_style.style_5(self.menu_btn.menu(), c, color.red(), color.green(), color.blue(), c)
 
         shield_menu = getattr(self, "_script_shield_menu", None)
         if shield_menu is not None:
@@ -871,23 +689,8 @@ class BrowserUIMixin:
             self.bookmark_btn.setIcon(make_bookmark_filled_icon(c, 20) if bookmarked else make_bookmark_icon(c, 20))
 
         if hasattr(self, "plus_btn"):
-            self.plus_btn.setStyleSheet(f"""
-            QToolButton {{
-                background: transparent;
-                color: {c};
-                border: none;
-
-                font-size: 22px;
-                font-weight: 400;
-
-                padding-bottom: 4px;
-                padding-right: 6px;
-            }}
-
-            QToolButton:hover {{
-                color: white;
-            }}
-            """)
+            from .native_qt import style_plus
+            style_plus(self.plus_btn, c)
 
         for i in range(self.tabs.count()):
             view = self.tabs.widget(i)
@@ -905,65 +708,8 @@ class BrowserUIMixin:
 
         self._set_tab_style()
 
-    def _configure_tabbar_small(self):
-        bar = self.tabs.tabBar()
-        bar.setExpanding(False)
-        bar.setMovable(True)
-        bar.setElideMode(Qt.TextElideMode.ElideRight)
-        bar.setIconSize(QSize(16, 16))
-        bar.setUsesScrollButtons(True)
-        bar.setStyleSheet("""
-            QTabBar::tab { height: 22px; padding: 2px 8px; max-width: 140px; }
-        """)
-
     def _apply_global_stylesheet(self):
-        QApplication.instance().setStyleSheet("""
-            QMainWindow {
-                background-color: #0b0f14;
-            }
-
-            QWidget {
-                background-color: #0b0f14;
-                color: white;
-            }
-
-            QLineEdit {
-                background-color: #111;
-                color: white;
-                border: 1px solid #444;
-                border-radius: 6px;
-                padding: 4px;
-            }
-
-            QToolBar {
-                background-color: #0b0f14;
-                border-bottom: 1px solid #222;
-            }
-
-            QPushButton {
-                background-color: #111;
-                color: white;
-                border: 1px solid #444;
-                border-radius: 4px;
-            }
-
-            QMenu {
-                background-color: #0b0f14;
-                border: 1px solid #222;
-                padding: 4px;
-            }
-
-            QMenu::item {
-                color: #eafaf0;
-                padding: 6px 18px;
-            }
-
-            QMenu::separator {
-                height: 1px;
-                background: #222;
-                margin: 4px 6px;
-            }
-        """)
+        _native_style.style_3(QApplication.instance())
 
     def update_tab_icon(self, view):
         index = self.tabs.indexOf(view)
@@ -988,68 +734,9 @@ class BrowserUIMixin:
             self.tabs.setTabIcon(index, icon)
 
     def _set_tab_style(self):
-
-        if not hasattr(self, "tabs"):
-            return
-
-        c = QColor(self.accent_color)
-
-        rgba20 = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.20)"
-        rgba25 = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.25)"
-        rgba35 = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.35)"
-
-        self.tabs.setStyleSheet(f"""
-        QTabWidget::pane {{
-            border: 0;
-        }}
-
-        QTabBar {{
-            background: #0b0f14;
-        }}
-
-        QTabBar::tab {{
-            background: transparent;
-            color: #d6d9df;
-
-            padding: 6px 14px;
-
-            border-radius: 14px;
-            border: 1px solid transparent;
-
-            margin: 3px;
-        }}
-
-        QTabBar::tab:hover {{
-            background: {rgba20};
-            border: 1px solid {self.accent_color};
-            color: white;
-        }}
-
-        QTabBar::tab:selected {{
-            background: {rgba25};
-            border: 1px solid {self.accent_color};
-
-            color: white;
-            font-weight: 700;
-        }}
-
-        QTabBar::tab:selected:hover {{
-            background: {rgba35};
-        }}
-        
-        QTabBar::close-button {{
-            image: url(:/qt-project.org/styles/commonstyle/images/standardbutton-close-16.png);
-            width: 10px;
-            height: 10px;
-            padding: 2px;
-            background: transparent;
-            border: none;
-        }}
-
-        QTabBar::close-button:hover {{
-            background: transparent;
-        }}
-        """)
+        if hasattr(self, "tabs"):
+            from .native_qt import style_tabs
+            style_tabs(self.tabs, self.accent_color)
 
     # ------------------------------------------------
     # BOOKMARK CURRENT PAGE

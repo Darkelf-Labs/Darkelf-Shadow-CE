@@ -25,3 +25,15 @@
 *.dmg binary
 *.whl binary
 *.dylib binary
+
+# Darkelf native architecture
+*.cpp text eol=lf
+*.mm text eol=lf
+*.h text eol=lf
+*.rs text eol=lf
+*.sh text eol=lf
+
+# Exclude test infrastructure from language statistics
+darkelf-native/*smoke*.py linguist-detectable=false
+darkelf-native/tests/** linguist-detectable=false
+native-build/smoke-*.py linguist-detectable=false

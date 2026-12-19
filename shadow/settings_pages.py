@@ -1,3 +1,5 @@
+from .native_qt import apply_native_sheet as _native_sheet
+from shadow import native_qt as native_settings
 # shadow/settings_pages.py
 
 from PySide6.QtCore import (
@@ -49,14 +51,7 @@ class SettingsLabel(QLabel):
     def __init__(self, text):
         super().__init__(text)
 
-        self.setStyleSheet("""
-        QLabel{
-            color:white;
-            font-size:16px;
-            font-weight:600;
-            background:transparent;
-        }
-        """)
+        native_settings.static_style(self, 1)
 
 
 class DescriptionLabel(QLabel):
@@ -65,49 +60,16 @@ class DescriptionLabel(QLabel):
 
         self.setWordWrap(True)
 
-        self.setStyleSheet("""
-        QLabel{
-            color:#98A2B3;
-            font-size:13px;
-            background:transparent;
-        }
-        """)
+        native_settings.static_style(self, 2)
 
 
 class SettingsChip(QFrame):
     def __init__(self, text, color="#A855F7"):
         super().__init__()
-
-        self.setStyleSheet(f"""
-        QFrame{{
-            background:rgba({QColor(color).red()},{QColor(color).green()},{QColor(color).blue()},.15);
-            border:1px solid {color};
-            border-radius:10px;
-        }}
-        """)
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 4, 10, 4)
-
-        lbl = QLabel(text)
-
-        lbl.setStyleSheet(f"""
-        color:{color};
-        font-weight:700;
-        font-size:12px;
-        """)
-
-        layout.addWidget(lbl)
-        self._accent_label = lbl
+        self._accent_label = native_settings.chip(self, text, color)
 
     def setColor(self, color):
-        color = QColor(color).name()
-        rgb = QColor(color)
-        self.setStyleSheet(
-            f"QFrame {{ background:rgba({rgb.red()},{rgb.green()},{rgb.blue()},0.15); "
-            f"border:1px solid {color}; border-radius:10px; }}"
-        )
-        self._accent_label.setStyleSheet(f"color:{color}; font-weight:700; font-size:12px;")
+        native_settings.chip_color(self, self._accent_label, QColor(color).name())
 
 
 class Divider(QFrame):
@@ -116,12 +78,7 @@ class Divider(QFrame):
 
         self.setFrameShape(QFrame.HLine)
 
-        self.setStyleSheet("""
-        color:#252C37;
-        background:#252C37;
-        min-height:1px;
-        max-height:1px;
-        """)
+        native_settings.static_style(self, 3)
 
 
 class StatusBadge(QFrame):
@@ -131,21 +88,7 @@ class StatusBadge(QFrame):
 
         self._color = "#A855F7"
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 5, 12, 5)
-        layout.setSpacing(8)
-
-        self.dot = QLabel()
-        self.dot.setFixedSize(8, 8)
-
-        self.label = QLabel(text)
-        self.label.setAlignment(Qt.AlignCenter)
-
-        layout.addWidget(self.dot)
-        layout.addWidget(self.label)
-
-        self.setMinimumWidth(120)
-        self.setMaximumHeight(34)
+        self.dot, self.label = native_settings.create_status_badge(self, text)
 
         self.setColor("#A855F7")
 
@@ -156,32 +99,8 @@ class StatusBadge(QFrame):
         return self.label.text()
 
     def setColor(self, color):
-
         self._color = color
-
-        self.setStyleSheet(f"""
-        QFrame {{
-            background:rgba({QColor(color).red()},{QColor(color).green()},{QColor(color).blue()},.08);
-            border:1px solid {color};
-            border-radius:17px;
-        }}
-
-        QLabel {{
-            background:transparent;
-            color:{color};
-            font-size:12px;
-            font-weight:700;
-        }}
-        """)
-
-        self.dot.setStyleSheet(f"""
-        background:{color};
-        border-radius:4px;
-        min-width:8px;
-        max-width:8px;
-        min-height:8px;
-        max-height:8px;
-        """)
+        native_settings.badge_color(self, self.dot, color)
 
 
 class SettingsRow(QFrame):
@@ -193,37 +112,7 @@ class SettingsRow(QFrame):
 
     def __init__(self, title, description="", widget=None):
         super().__init__()
-
-        layout = QHBoxLayout(self)
-
-        layout.setContentsMargins(8, 18, 8, 18)
-        layout.setSpacing(16)
-
-        left = QVBoxLayout()
-        left.setSpacing(4)
-
-        title_lbl = SettingsLabel(title)
-        left.addWidget(title_lbl)
-
-        self.description_label = None
-        if description:
-            desc = DescriptionLabel(description)
-            self.description_label = desc
-            desc.setWordWrap(True)
-            left.addWidget(desc)
-
-        #
-        # Give the text column all remaining space
-        #
-        layout.addLayout(left, 1)
-
-        #
-        # Keep the badge aligned on the right
-        #
-        if widget:
-            widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-
-            layout.addWidget(widget, 0, Qt.AlignRight | Qt.AlignVCenter)
+        self.description_label = native_settings.settings_row(self, title, description, widget)
 
 
 # ============================================================
@@ -291,23 +180,7 @@ class ToggleSwitch(QAbstractButton):
 
     def paintEvent(self, event):
 
-        p = QPainter(self)
-
-        p.setRenderHint(QPainter.Antialiasing)
-
-        rect = self.rect()
-
-        bg = QColor(self.palette().highlight().color() if self.isChecked() else "#394150")
-
-        p.setBrush(bg)
-
-        p.setPen(Qt.NoPen)
-
-        p.drawRoundedRect(rect, 16, 16)
-
-        p.setBrush(Qt.white)
-
-        p.drawEllipse(QRectF(self._offset, 3, 26, 26))
+        native_settings.paint_toggle(self, self._offset, self.isChecked())
 
 
 # ============================================================
@@ -318,30 +191,7 @@ class ToggleSwitch(QAbstractButton):
 class SectionHeader(QWidget):
     def __init__(self, title, subtitle=""):
         super().__init__()
-
-        layout = QVBoxLayout(self)
-
-        layout.setContentsMargins(0, 0, 0, 0)
-
-        lbl = QLabel(title)
-
-        lbl.setStyleSheet("""
-        color:white;
-        font-size:34px;
-        font-weight:800;
-        """)
-
-        layout.addWidget(lbl)
-
-        if subtitle:
-            sub = QLabel(subtitle)
-
-            sub.setStyleSheet("""
-            color:#97A3B5;
-            font-size:15px;
-            """)
-
-            layout.addWidget(sub)
+        native_settings.section_header(self, title, subtitle)
 
 
 # ============================================================
@@ -363,12 +213,7 @@ class PrivacyPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
 
-        scroll.setStyleSheet("""
-        QScrollArea{
-            border:none;
-            background:transparent;
-        }
-        """)
+        native_settings.static_style(scroll, 5)
 
         container = QWidget()
 
@@ -659,12 +504,7 @@ class QuantumPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
 
-        scroll.setStyleSheet("""
-        QScrollArea{
-            border:none;
-            background:transparent;
-        }
-        """)
+        native_settings.static_style(scroll, 6)
 
         container = QWidget()
 
@@ -748,25 +588,19 @@ class QuantumPage(QWidget):
 
         monitor = SettingsCard("Runtime Monitoring")
 
-        monitor.layout.addWidget(SettingsRow("Watchdog Monitoring", "Checks Quantum runtime state.", StatusBadge("Enabled")))
-
-        monitor.layout.addWidget(Divider())
-
-        monitor.layout.addWidget(
-            SettingsRow(
-                "Automatic Recovery", "Reinitializes missing or invalid session state when possible.", StatusBadge("Enabled")
-            )
-        )
-
-        monitor.layout.addWidget(Divider())
-
-        monitor.layout.addWidget(
-            SettingsRow("Chain Monitoring", "Checks that session chain state exists.", StatusBadge("Enabled"))
-        )
-
-        monitor.layout.addWidget(Divider())
-
-        monitor.layout.addWidget(SettingsRow("Bounded Memory", "Session-only bounded Quantum memory.", StatusBadge("Enabled")))
+        self._quantum_static_rows = []
+        for title, description in (
+            ("Watchdog Monitoring", "Checks Quantum runtime state."),
+            ("Automatic Recovery", "Reinitializes missing or invalid session state when possible."),
+            ("Chain Monitoring", "Checks that session chain state exists."),
+            ("Bounded Memory", "Session-only bounded Quantum memory."),
+        ):
+            if self._quantum_static_rows:
+                monitor.layout.addWidget(Divider())
+            row = SettingsRow(title, description)
+            native_settings.quantum_badge(row, QColor(accent(self.browser)).name())
+            monitor.layout.addWidget(row)
+            self._quantum_static_rows.append(row)
 
         self.layout.addWidget(monitor)
 
@@ -802,6 +636,8 @@ class QuantumPage(QWidget):
 
         for badge in self.findChildren(StatusBadge):
             badge.setColor(c)
+        for row in getattr(self, "_quantum_static_rows", ()):
+            native_settings.quantum_badge_color(row, c)
 
     # ---------------------------------------------------------
     # Refresh
@@ -900,12 +736,7 @@ class AboutPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("""
-        QScrollArea{
-            border:none;
-            background:transparent;
-        }
-        """)
+        native_settings.static_style(scroll, 7)
 
         container = QWidget()
 
@@ -961,21 +792,13 @@ class AboutPage(QWidget):
             print("Logo load failed:", e)
 
             logo.setText("Darkelf")
-            logo.setStyleSheet("""
-                color:white;
-                font-size:30px;
-                font-weight:700;
-            """)
+            native_settings.static_style(logo, 18)
 
         title = QLabel("Darkelf Shadow")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("""
-        color:white;
-        font-size:30px;
-        font-weight:800;
-        """)
+        native_settings.static_style(title, 8)
 
-        version = SettingsChip("Version 7.3.0", accent)
+        version = SettingsChip("Version 7.5.5", accent)
         license_chip = SettingsChip("LGPL-3.0", accent)
 
         badges = QHBoxLayout()
@@ -993,11 +816,7 @@ class AboutPage(QWidget):
 
         description.setWordWrap(True)
 
-        description.setStyleSheet("""
-        color:#98A2B3;
-        font-size:15px;
-        line-height:24px;
-        """)
+        native_settings.static_style(description, 9)
 
         about.layout.addWidget(logo)
         about.layout.addWidget(title)
@@ -1047,21 +866,7 @@ class AboutPage(QWidget):
         for btn in buttons:
             btn.setCursor(Qt.PointingHandCursor)
 
-            btn.setStyleSheet(f"""
-            QPushButton{{
-                background:#171d27;
-                color:white;
-                border:1px solid #2c3443;
-                border-radius:12px;
-                padding:10px 20px;
-                font-weight:600;
-            }}
-
-            QPushButton:hover{{
-                border:1px solid {accent};
-                background:#1d2430;
-            }}
-            """)
+            _native_sheet(btn, 36, format(accent))
 
         github.clicked.connect(lambda: self.open_url(QUrl("https://github.com/Darkelf-Labs/Darkelf-Shadow-CE")))
 
@@ -1088,13 +893,7 @@ class AboutPage(QWidget):
 
         footer.setAlignment(Qt.AlignCenter)
 
-        footer.setStyleSheet("""
-        QLabel{
-            color:#697586;
-            font-size:12px;
-            padding:20px;
-        }
-        """)
+        native_settings.static_style(footer, 10)
 
         layout.addWidget(footer)
 
@@ -1189,11 +988,7 @@ class SettingsCard(QFrame):
 
         if title:
             lbl = QLabel(title)
-            lbl.setStyleSheet("""
-                color:white;
-                font-size:22px;
-                font-weight:700;
-            """)
+            native_settings.static_style(lbl, 17)
             self.layout.addWidget(lbl)
 
     def setAccent(self, color):
@@ -1211,28 +1006,8 @@ class AccentButton(QPushButton):
 
     def __init__(self, color):
         super().__init__()
-
         self.color = color
-
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(36, 36)
-
-        self.setStyleSheet(f"""
-        QPushButton{{
-            background:{color};
-            border:none;
-            border-radius:18px;
-        }}
-
-        QPushButton:hover{{
-            border:3px solid white;
-        }}
-
-        QPushButton:pressed{{
-            border:3px solid black;
-        }}
-        """)
-
+        native_settings.accent_button(self, color)
         self.clicked.connect(lambda: self.clickedColor.emit(color))
 
 
@@ -1254,17 +1029,7 @@ class ThemeCard(QFrame):
         self.setMaximumHeight(142)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
-        self.setStyleSheet("""
-        QFrame{
-            background:#10131a;
-            border:1px solid #2a3140;
-            border-radius:18px;
-        }
-
-        QFrame:hover{
-            border:2px solid #A855F7;
-        }
-        """)
+        native_settings.static_style(self, 11)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -1272,25 +1037,12 @@ class ThemeCard(QFrame):
         preview = QFrame()
         preview.setMinimumHeight(70)
 
-        preview.setStyleSheet(f"""
-        background:qlineargradient(
-            x1:0,y1:0,
-            x2:1,y2:1,
-            stop:0 {colors[0]},
-            stop:.5 {colors[1]},
-            stop:1 {colors[2]}
-        );
-        border-radius:14px;
-        """)
+        _native_sheet(preview, 34, format(colors[0]), format(colors[1]), format(colors[2]))
 
         layout.addWidget(preview)
 
         label = QLabel(name)
-        label.setStyleSheet("""
-        color:white;
-        font-size:16px;
-        font-weight:600;
-        """)
+        native_settings.static_style(label, 12)
         layout.addWidget(label)
 
     def mousePressEvent(self, event):
@@ -1343,7 +1095,7 @@ class AppearancePage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        native_settings.static_style(scroll, 13)
         body = QWidget()
         root = QVBoxLayout(body)
         root.setContentsMargins(0, 0, 8, 0)
@@ -1353,18 +1105,11 @@ class AppearancePage(QWidget):
 
         title = QLabel("Appearance")
 
-        title.setStyleSheet("""
-        font-size:34px;
-        color:white;
-        font-weight:800;
-        """)
+        native_settings.static_style(title, 14)
 
         subtitle = QLabel("Customize Darkelf's appearance.")
 
-        subtitle.setStyleSheet("""
-        color:#9aa5b2;
-        font-size:15px;
-        """)
+        native_settings.static_style(subtitle, 15)
 
         root.addWidget(title)
         root.addWidget(subtitle)
@@ -1452,21 +1197,7 @@ class AppearancePage(QWidget):
 
                 widget.setStyleSheet(re.sub(r"border:2px solid #[0-9A-Fa-f]{6};", f"border:2px solid {c};", sheet))
 
-        self.setStyleSheet(f"""
-        QLabel {{
-            color:white;
-        }}
-
-        QFrame#SettingsCard {{
-            background:#11161d;
-            border:1px solid #252c37;
-            border-radius:20px;
-        }}
-
-        QPushButton:hover {{
-            border:1px solid {c};
-        }}
-        """)
+        _native_sheet(self, 35, format(c))
 
     # -------------------------------------------------
 

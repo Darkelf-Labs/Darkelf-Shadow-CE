@@ -1,9 +1,10 @@
+from .native_qt import apply_native_sheet as _native_sheet
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMenu
+from shadow.native_qt import NativeMenu
 from PySide6.QtGui import QColor
 
 
-class DarkelfContextMenu(QMenu):
+class DarkelfContextMenu(NativeMenu):
     def __init__(self, browser, parent=None):
         super().__init__(parent)
 
@@ -17,35 +18,7 @@ class DarkelfContextMenu(QMenu):
         g = accent.green()
         b = accent.blue()
 
-        self.setStyleSheet(f"""
-        QMenu {{
-            background:rgba(13,17,24,214);
-            border:1px solid {browser.accent_color};
-            border-radius:14px;
-            padding:8px;
-            color:white;
-        }}
-
-        QMenu::item {{
-            padding:10px 18px;
-            border-radius:9px;
-            margin:2px;
-            color:white;
-            background:transparent;
-        }}
-
-        QMenu::item:selected {{
-            background: rgba({r}, {g}, {b}, .20);
-            border:1px solid {browser.accent_color};
-            color:white;
-        }}
-
-        QMenu::separator {{
-            height:1px;
-            background:#242b38;
-            margin:8px 10px;
-        }}
-        """)
+        _native_sheet(self, 41, format(browser.accent_color), format(r), format(g), format(b), format(browser.accent_color))
 
     def section(self):
         self.addSeparator()

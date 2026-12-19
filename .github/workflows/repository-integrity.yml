@@ -102,8 +102,8 @@ jobs:
               "darkelf-native/src/qt_shim.rs",
               "darkelf-native/src/browser_backend.rs",
               "darkelf-native/src/homepage.html",
-              "shadow/native_toolbar.py",
-              "shadow/native_window.py",
+              "shadow/native_qt.py",
+              "native-build/build-native.sh",
               "shadow/filter_runtime.py",
           ]
 

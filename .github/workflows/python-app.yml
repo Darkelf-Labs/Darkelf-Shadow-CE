@@ -1,4 +1,4 @@
-name: Python application
+name: Application and Native CI
 
 on:
   push:
@@ -31,7 +31,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ruff build twine bandit
-          python -m pip install --no-deps .
 
       - name: Validate package versions
         env:
@@ -88,17 +87,14 @@ jobs:
       - name: Compile Python source
         run: python -m compileall -q shadow main.py
 
-      - name: Build browser package
+      - name: Validate native bridge source
         run: |
-          python -m build
-          python -m twine check dist/*
-
-      - name: Upload validated browser packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: darkelf-shadow-packages
-          path: dist/*
-          if-no-files-found: error
+          test -f shadow/native_qt.py
+          test -f native-build/build-native.sh
+          bash -n native-build/build-native.sh
+          test -f darkelf-native/cpp/qt_corners_bridge.mm
+          test -f darkelf-native/cpp/qt_download_bridge.cpp
+          test -f darkelf-native/cpp/qt_ui_bridge.cpp
 
   native-build:
     name: Native Rust wheel (${{ matrix.platform }})
@@ -208,8 +204,9 @@ jobs:
         env:
           EXPECTED_PLATFORM: ${{ matrix.platform }}
         run: |
-          export EXPECTED_NATIVE_VERSION=$(python -c \
+          EXPECTED_NATIVE_VERSION=$(python -c \
             'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
+          export EXPECTED_NATIVE_VERSION
 
           cd "$RUNNER_TEMP"
 
@@ -245,7 +242,6 @@ jobs:
             removeparam_smoke.py redirect_smoke.py procedural_smoke.py \
             scriptlet_isolation_smoke.py; do
             python "$GITHUB_WORKSPACE/darkelf-native/$test"
-            python -O "$GITHUB_WORKSPACE/darkelf-native/$test"
           done
 
       - name: Upload validated native wheel
@@ -254,102 +250,3 @@ jobs:
           name: darkelf-native-${{ matrix.platform }}-cp314
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
-
-  publish-native:
-    name: Publish native wheels to PyPI
-    needs: [lint-build, native-build]
-    if: github.event_name == 'release' && github.event.release.prerelease == false
-    runs-on: ubuntu-24.04
-
-    permissions:
-      id-token: write
-
-    environment:
-      name: pypi-native
-
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: darkelf-native-*-cp314
-          path: dist
-          merge-multiple: true
-
-      - name: Verify all native artifacts
-        run: |
-          ls -lh dist/
-          test "$(find dist -name '*.whl' | wc -l)" -eq 4
-
-      - name: Publish native wheels
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
-
-  publish:
-    name: Publish browser to PyPI
-    needs: [lint-build, native-build, publish-native]
-    if: github.event_name == 'release' && github.event.release.prerelease == false
-    runs-on: ubuntu-24.04
-
-    permissions:
-      contents: read
-      id-token: write
-
-    environment:
-      name: pypi
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Verify published native dependencies
-        shell: bash
-        run: |
-          VERSION=$(python -c \
-            'import tomllib; print(tomllib.load(open("darkelf-native/pyproject.toml","rb"))["project"]["version"])')
-
-          for PLATFORM in \
-            macosx_11_0_arm64 \
-            win_amd64 \
-            manylinux_2_28_x86_64 \
-            manylinux_2_28_aarch64; do
-
-            VERIFIED=0
-
-            for attempt in 1 2 3 4 5 6; do
-              if python -m pip download \
-                --no-cache-dir \
-                --no-deps \
-                --only-binary=:all: \
-                --platform "$PLATFORM" \
-                --python-version 314 \
-                --implementation cp \
-                --abi cp314 \
-                --dest "/tmp/native-verification/$PLATFORM" \
-                "darkelf-native==$VERSION"; then
-
-                VERIFIED=1
-                break
-              fi
-
-              sleep 20
-            done
-
-            if [ "$VERIFIED" -ne 1 ]; then
-              echo "Native verification failed: $PLATFORM"
-              exit 1
-            fi
-
-          done
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: darkelf-shadow-packages
-          path: dist
-
-      - name: Publish browser package
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true

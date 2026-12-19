@@ -1,35 +1,10 @@
 import sys
 import platform as _platform
-from PySide6.QtCore import Qt, QRectF, QByteArray
 from PySide6.QtSvg import QSvgRenderer
-from darkelf_native import native_icon_svg
 
-from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor
+from PySide6.QtGui import QIcon
 
-_ICON_CACHE = {}
-
-
-def _native_icon(name, color, size):
-    rgb = QColor(color)
-    key = ("native", name, rgb.name(), rgb.alpha(), size)
-    if key in _ICON_CACHE:
-        return _ICON_CACHE[key]
-    renderer = QSvgRenderer(QByteArray(native_icon_svg(name, rgb.name(), size).encode("utf-8")))
-    if not renderer.isValid():
-        raise RuntimeError("Invalid native icon SVG")
-    dpr = 1 if name == "source" else 2
-    pix = QPixmap(size * dpr, size * dpr)
-    pix.setDevicePixelRatio(dpr)
-    pix.fill(Qt.transparent)
-    painter = QPainter(pix)
-    try:
-        painter.setOpacity(rgb.alphaF())
-        renderer.render(painter, QRectF(0, 0, size, size))
-    finally:
-        painter.end()
-    icon = QIcon(pix)
-    _ICON_CACHE[key] = icon
-    return icon
+from .native_qt import render_native_icon as _native_icon
 
 
 def make_icon(color=None, size=24):
