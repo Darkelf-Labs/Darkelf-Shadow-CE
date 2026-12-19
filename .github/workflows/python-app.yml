@@ -250,3 +250,49 @@ jobs:
           name: darkelf-native-${{ matrix.platform }}-cp314
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
+
+  publish:
+    name: Publish browser to PyPI
+    needs: [lint-build, native-build]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      id-token: write
+
+    environment:
+      name: pypi
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Download release wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh release download v7.5.5 \
+            --pattern 'darkelf_shadow-7.5.5-cp314-cp314-macosx_15_0_arm64.whl' \
+            --dir dist
+
+      - name: Validate release wheel
+        run: |
+          python -m pip install twine
+          python -m twine check dist/*.whl
+          python - <<'CHECK'
+          from pathlib import Path
+          from zipfile import ZipFile
+          wheels = list(Path("dist").glob("*.whl"))
+          assert len(wheels) == 1
+          with ZipFile(wheels[0]) as z:
+              assert "shadow/_native/libdarkelf_qt_bridge.dylib" in z.namelist()
+          print("Native browser wheel verified")
+          CHECK
+
+      - name: Publish browser package
+        uses: pypa/gh-action-pypi-publish@release/v1
