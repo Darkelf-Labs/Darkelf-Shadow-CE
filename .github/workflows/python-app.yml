@@ -296,3 +296,33 @@ jobs:
 
       - name: Publish browser package
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-native:
+    name: Publish native wheels to PyPI
+    needs: [lint-build, native-build]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      id-token: write
+
+    environment:
+      name: pypi-native
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: darkelf-native-*-cp314
+          path: dist
+          merge-multiple: true
+
+      - name: Verify all native artifacts
+        run: |
+          ls -lh dist/
+          test "$(find dist -name '*.whl' | wc -l)" -eq 4
+
+      - name: Publish native wheels
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
