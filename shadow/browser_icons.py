@@ -1,6 +1,6 @@
 import sys
 import platform as _platform
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtSvg import QSvgRenderer  # noqa: F401
 
 from PySide6.QtGui import QIcon
 

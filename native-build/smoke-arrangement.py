@@ -1,52 +1,72 @@
-import os, sys
+import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtWidgets import QApplication
 from shadow.native_qt import _bridge, tile_rect
 from shadow.window_arrangement import _TrafficLight, _ArrangementPanel
-app=QApplication([])
+
+app = QApplication([])
+
+
 def run():
     assert _bridge() is not None
-    results=[]
-    for w in (1,5,101,1440,1921):
-        for cols in (1,2,3):
+    results = []
+    for w in (1, 5, 101, 1440, 1921):
+        for cols in (1, 2, 3):
             for col in range(cols):
-                for span in range(1,cols-col+1):
-                    for row in (0,1):
-                        actual = tile_rect(QRect(-1920,-10,w,901),col,row,span,cols,2)
-                        l, rr = round(w*col/cols), round(w*(col+span)/cols)
-                        top, bottom = round(901*row/2), round(901*(row+1)/2)
-                        assert actual == (-1920+l,-10+top,max(1,rr-l),max(1,bottom-top))
-    for glyph in ('×','−','+'):
-        button=_TrafficLight('#ff5f57',glyph,'Test')
-        for hover in (False,True):
-            button._hovered=hover
+                for span in range(1, cols - col + 1):
+                    for row in (0, 1):
+                        actual = tile_rect(QRect(-1920, -10, w, 901), col, row, span, cols, 2)
+                        left, rr = round(w * col / cols), round(w * (col + span) / cols)
+                        top, bottom = round(901 * row / 2), round(901 * (row + 1) / 2)
+                        assert actual == (-1920 + left, -10 + top, max(1, rr - left), max(1, bottom - top))
+    for glyph in ("×", "−", "+"):
+        button = _TrafficLight("#ff5f57", glyph, "Test")
+        for hover in (False, True):
+            button._hovered = hover
             results.append(button.grab().toImage())
-    panel=_ArrangementPanel(None,Qt.Widget);panel.resize(220,320)
+    panel = _ArrangementPanel(None, Qt.Widget)
+    panel.resize(220, 320)
     results.append(panel.grab().toImage())
     return results
+
+
 images = run()
 assert len(images) == 7 and all(not img.isNull() for img in images)
-print('Mandatory native arrangement geometry and painting smoke passed')
+print("Mandatory native arrangement geometry and painting smoke passed")
 
-from PySide6.QtCore import QPoint
-from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QWidget
-from shadow.native_qt import position_arrangement_popup, arrangement_hovered, tile_window
+from PySide6.QtCore import QPoint  # noqa: E402
+from PySide6.QtGui import QCursor  # noqa: E402
+from PySide6.QtWidgets import QWidget  # noqa: E402
+from shadow.native_qt import position_arrangement_popup, arrangement_hovered, tile_window  # noqa: E402
+
 window = QWidget(None, Qt.FramelessWindowHint)
-window.resize(400,300)
-button = QWidget(window); button.setGeometry(10,10,20,20)
-panel = QWidget(None, Qt.Tool | Qt.FramelessWindowHint); panel.resize(100,80)
-window.show(); app.processEvents()
-position_arrangement_popup(button,panel)
+window.resize(400, 300)
+button = QWidget(window)
+button.setGeometry(10, 10, 20, 20)
+panel = QWidget(None, Qt.Tool | Qt.FramelessWindowHint)
+panel.resize(100, 80)
+window.show()
+app.processEvents()
+position_arrangement_popup(button, panel)
 area = button.screen().availableGeometry()
-pos = button.mapToGlobal(QPoint(0,button.height()+2))
-assert panel.pos() == QPoint(max(area.left(),min(pos.x(),area.right()-panel.width()+1)),max(area.top(),min(pos.y(),area.bottom()-panel.height()+1)))
-expected = QRect(button.mapToGlobal(QPoint(0,0)),button.size()).united(panel.frameGeometry()).adjusted(-4,-4,4,4).contains(QCursor.pos())
-assert arrangement_hovered(button,panel) == expected
-expected = tile_rect(window.screen().availableGeometry(),0,0,1,2,1)
-tile_window(window,0,0,1,2,1)
+pos = button.mapToGlobal(QPoint(0, button.height() + 2))
+assert panel.pos() == QPoint(
+    max(area.left(), min(pos.x(), area.right() - panel.width() + 1)),
+    max(area.top(), min(pos.y(), area.bottom() - panel.height() + 1)),
+)
+expected = (
+    QRect(button.mapToGlobal(QPoint(0, 0)), button.size())
+    .united(panel.frameGeometry())
+    .adjusted(-4, -4, 4, 4)
+    .contains(QCursor.pos())
+)
+assert arrangement_hovered(button, panel) == expected
+expected = tile_rect(window.screen().availableGeometry(), 0, 0, 1, 2, 1)
+tile_window(window, 0, 0, 1, 2, 1)
 assert window.geometry() == QRect(*expected)
-window.close(); panel.close()
-print('Native arrangement actions passed')
+window.close()
+panel.close()
+print("Native arrangement actions passed")

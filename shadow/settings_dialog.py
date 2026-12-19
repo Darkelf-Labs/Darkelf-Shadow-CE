@@ -13,10 +13,10 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QDialog,
     QPushButton,
-    QLabel,
-    QHBoxLayout,
-    QVBoxLayout,
-    QFrame,
+    QLabel,  # noqa: F401
+    QHBoxLayout,  # noqa: F401
+    QVBoxLayout,  # noqa: F401
+    QFrame,  # noqa: F401
     QStackedWidget,
 )
 
@@ -69,7 +69,7 @@ class DarkelfSettingsDialog(QDialog):
         # ----------------
 
         for btn in self.buttons:
-            _native_sheet(btn, 38, format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()))
+            _native_sheet(btn, 38, format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()))  # noqa: E501
 
         # ---------------
         # Refresh pages

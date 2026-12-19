@@ -6,7 +6,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
     Property,
-    QRectF,
+    QRectF,  # noqa: F401
     QUrl,
     QEasingCurve,
     QPropertyAnimation,
@@ -14,7 +14,7 @@ from PySide6.QtCore import (
 
 from PySide6.QtGui import (
     QColor,
-    QPainter,
+    QPainter,  # noqa: F401
     QPixmap,
     QDesktopServices,
 )

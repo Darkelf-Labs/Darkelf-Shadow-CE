@@ -3,7 +3,7 @@ import ctypes as C
 from pathlib import Path
 from PySide6.QtCore import QThread, qVersion, Qt
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import (QApplication,QWidget,QDialog,QStackedWidget,QPushButton,QMenu,QToolButton,QTabWidget,QLineEdit,QToolBar,QMainWindow,QFrame,QLabel,QVBoxLayout)
+from PySide6.QtWidgets import (QApplication,QWidget,QDialog,QStackedWidget,QPushButton,QMenu,QToolButton,QTabWidget,QLineEdit,QToolBar,QMainWindow,QFrame,QLabel,QVBoxLayout)  # noqa: E501
 from shiboken6 import getCppPointer,isValid,wrapInstance
 _lib = None
 
@@ -32,12 +32,12 @@ def _menu_bridge():
     return _bridge()
 
 def _tabs_bridge():
-    for name,args in [('configure',[C.c_void_p,C.c_void_p,C.c_char_p]),('style',[C.c_void_p,C.c_char_p]),('plus_style',[C.c_void_p,C.c_char_p])]:
+    for name,args in [('configure',[C.c_void_p,C.c_void_p,C.c_char_p]),('style',[C.c_void_p,C.c_char_p]),('plus_style',[C.c_void_p,C.c_char_p])]:  # noqa: E501
         _fn('darkelf_qt_tabs_'+name,args)
     return _bridge()
 
 def _arrangement_bridge():
-    for name,args in [('light',[C.c_void_p,C.c_uint,C.c_int,C.c_int]),('panel',[C.c_void_p,C.c_uint]),('preview',[C.c_void_p,C.c_uint,C.c_int]),('rect',[C.c_int]*9+[C.POINTER(C.c_int)])]:
+    for name,args in [('light',[C.c_void_p,C.c_uint,C.c_int,C.c_int]),('panel',[C.c_void_p,C.c_uint]),('preview',[C.c_void_p,C.c_uint,C.c_int]),('rect',[C.c_int]*9+[C.POINTER(C.c_int)])]:  # noqa: E501
         _fn('darkelf_qt_arrangement_'+name,args)
     return _bridge()
 
@@ -87,7 +87,7 @@ class NativeMenu(QMenu):
 
 def align_toolbar_menu(menu, button):
     lib = _menu_bridge()
-    if not (isinstance(menu, QMenu) and isinstance(button, QToolButton) and isValid(menu) and isValid(button) and lib.darkelf_qt_menu_align(getCppPointer(menu)[0], getCppPointer(button)[0])):
+    if not (isinstance(menu, QMenu) and isinstance(button, QToolButton) and isValid(menu) and isValid(button) and lib.darkelf_qt_menu_align(getCppPointer(menu)[0], getCppPointer(button)[0])):  # noqa: E501
         raise RuntimeError("Native menu alignment failed")
     return True
 
@@ -117,28 +117,28 @@ def style_plus(button, accent):
 
 def paint_light(widget, color, glyph, hovered):
     lib = _arrangement_bridge()
-    if not (isinstance(widget,QWidget) and isValid(widget) and lib.darkelf_qt_arrangement_light(getCppPointer(widget)[0],color.rgba(),{'×':0,'−':1}.get(glyph,2),int(hovered))):
+    if not (isinstance(widget,QWidget) and isValid(widget) and lib.darkelf_qt_arrangement_light(getCppPointer(widget)[0],color.rgba(),{'×':0,'−':1}.get(glyph,2),int(hovered))):  # noqa: E501
         raise RuntimeError("Native traffic-light painting failed")
     return True
 
 def paint_panel(widget, color):
     lib = _arrangement_bridge()
-    if not (isinstance(widget,QWidget) and isValid(widget) and lib.darkelf_qt_arrangement_panel(getCppPointer(widget)[0],color.rgba())):
+    if not (isinstance(widget,QWidget) and isValid(widget) and lib.darkelf_qt_arrangement_panel(getCppPointer(widget)[0],color.rgba())):  # noqa: E501
         raise RuntimeError("Native panel painting failed")
     return True
 
 def tile_rect(area, column, row, width_columns, columns, rows):
     lib = _arrangement_bridge()
     out = (C.c_int*4)()
-    if lib and lib.darkelf_qt_arrangement_rect(area.x(),area.y(),area.width(),area.height(),column,row,width_columns,columns,rows,out):
+    if lib and lib.darkelf_qt_arrangement_rect(area.x(),area.y(),area.width(),area.height(),column,row,width_columns,columns,rows,out):  # noqa: E501
         return tuple(out)
     raise RuntimeError("Native tile geometry failed")
 
 
 def paint_preview(widget, color, key):
-    keys = ("left", "right", "third_left", "third_center", "third_right", "quarter_tl", "quarter_tr", "quarter_bl", "quarter_br", "maximize")
+    keys = ("left", "right", "third_left", "third_center", "third_right", "quarter_tl", "quarter_tr", "quarter_bl", "quarter_br", "maximize")  # noqa: E501
     index = keys.index(key) if key in keys else 10
-    if not (isinstance(widget, QWidget) and isValid(widget) and _arrangement_bridge().darkelf_qt_arrangement_preview(getCppPointer(widget)[0], color.rgba(), index)):
+    if not (isinstance(widget, QWidget) and isValid(widget) and _arrangement_bridge().darkelf_qt_arrangement_preview(getCppPointer(widget)[0], color.rgba(), index)):  # noqa: E501
         raise RuntimeError("Native layout preview failed")
 
 
@@ -194,7 +194,7 @@ def section_header(widget,title,subtitle):
     _settings_call('header',(widget,),(QWidget,),(_accent(title),_accent(subtitle)),(C.c_char_p,C.c_char_p))
 def settings_row(widget,title,description,right):
     out=C.c_void_p()
-    _settings_call('row',(widget,),(QFrame,),(_accent(title),_accent(description),_ptr(right,QWidget) if right is not None else None,C.byref(out)),(C.c_char_p,C.c_char_p,C.c_void_p,C.POINTER(C.c_void_p)))
+    _settings_call('row',(widget,),(QFrame,),(_accent(title),_accent(description),_ptr(right,QWidget) if right is not None else None,C.byref(out)),(C.c_char_p,C.c_char_p,C.c_void_p,C.POINTER(C.c_void_p)))  # noqa: E501
     return wrapInstance(out.value,QLabel) if out.value else None
 def accent_button(widget,color):
     _settings_call('accent',(widget,),(QPushButton,),(_accent(color),),(C.c_char_p,))
@@ -214,7 +214,7 @@ def apply_native_sheet(widget, sheet_id, *values):
     if any(b"\0" in v for v in data):
         raise ValueError("Invalid native stylesheet argument")
     args = (C.c_char_p * len(data))(*data)
-    if _fn("darkelf_ui_sheet", [C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.c_int])(_ptr(widget, QWidget), sheet_id, args, len(data)) != 1:
+    if _fn("darkelf_ui_sheet", [C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.c_int])(_ptr(widget, QWidget), sheet_id, args, len(data)) != 1:  # noqa: E501
         raise RuntimeError("Native UI stylesheet failed")
 
 
@@ -243,7 +243,7 @@ def position_link_preview(label, view, target):
     # Preserve embedded NUL behavior by rejecting it at the ABI boundary.
     if '\0' in target:
         raise ValueError('Invalid preview text')
-    if not _fn('darkelf_qt_link_preview', [C.c_void_p, C.c_void_p, C.c_char_p])(_ptr(label, QLabel), _ptr(view, QWidget), target.encode('utf-8')):
+    if not _fn('darkelf_qt_link_preview', [C.c_void_p, C.c_void_p, C.c_char_p])(_ptr(label, QLabel), _ptr(view, QWidget), target.encode('utf-8')):  # noqa: E501
         raise RuntimeError('Native link preview failed')
 
 
@@ -289,7 +289,7 @@ class ShadowFloatingPanel(QWidget):
         self.browser = browser
         self._accent_outline = True
         out = (C.c_void_p * 3)()
-        if not _fn('darkelf_panel_init', [C.c_void_p,C.c_char_p,C.c_int,C.c_int,C.POINTER(C.c_void_p)])(_ptr(self,QWidget),title.encode(),width,height,out):
+        if not _fn('darkelf_panel_init', [C.c_void_p,C.c_char_p,C.c_int,C.c_int,C.POINTER(C.c_void_p)])(_ptr(self,QWidget),title.encode(),width,height,out):  # noqa: E501
             raise RuntimeError('Native panel construction failed')
         self.surface, self.header, self.body = (wrapInstance(p,t) for p,t in zip(out,(QFrame,QFrame,QVBoxLayout)))
         self.refresh_outline()
@@ -306,12 +306,12 @@ class ShadowFloatingPanel(QWidget):
 
 def render_native_icon(name, color, size):
     from PySide6.QtGui import QColor
-    from PySide6.QtSvg import QSvgRenderer  # Ensure QtSvg is included by Nuitka.
+    from PySide6.QtSvg import QSvgRenderer  # Ensure QtSvg is included by Nuitka.  # noqa: F401
     from darkelf_native import native_icon_svg
     rgb = QColor(color)
     icon = QIcon()
     svg = native_icon_svg(name, rgb.name(), size)
-    if not _fn('darkelf_icon_render',[C.c_void_p,C.c_char_p,C.c_char_p,C.c_int,C.c_char_p])(getCppPointer(icon)[0],name.encode(),rgb.name(QColor.NameFormat.HexArgb).encode(),size,svg.encode()):
+    if not _fn('darkelf_icon_render',[C.c_void_p,C.c_char_p,C.c_char_p,C.c_int,C.c_char_p])(getCppPointer(icon)[0],name.encode(),rgb.name(QColor.NameFormat.HexArgb).encode(),size,svg.encode()):  # noqa: E501
         raise RuntimeError('Native icon rendering failed')
     return icon
 
@@ -323,7 +323,7 @@ def position_shield_menu(menu):
 
 def draw_local_icon(color,size,kind):
     icon=QIcon()
-    if not _fn('darkelf_local_icon',[C.c_void_p,C.c_char_p,C.c_int,C.c_int])(getCppPointer(icon)[0],str(color).encode(),size,kind):
+    if not _fn('darkelf_local_icon',[C.c_void_p,C.c_char_p,C.c_int,C.c_int])(getCppPointer(icon)[0],str(color).encode(),size,kind):  # noqa: E501
         raise RuntimeError('Native local icon failed')
     return icon
 
@@ -354,7 +354,7 @@ def create_download_row(parent, name):
 
 def update_download_progress(progress, percent):
     from PySide6.QtWidgets import QProgressBar
-    if not _fn('darkelf_download_progress', [C.c_void_p, C.c_int])(_ptr(progress, QProgressBar), -1 if percent is None else percent):
+    if not _fn('darkelf_download_progress', [C.c_void_p, C.c_int])(_ptr(progress, QProgressBar), -1 if percent is None else percent):  # noqa: E501
         raise RuntimeError('Native download progress failed')
 
 

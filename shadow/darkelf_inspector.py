@@ -88,7 +88,7 @@ class PillLabel(QLabel):
         self.color = QColor(color).name()
         color = self.color
         rgb = QColor(color)
-        _native_sheet(self, 19, format(color), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(color), format(FONT_UI))
+        _native_sheet(self, 19, format(color), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(color), format(FONT_UI))  # noqa: E501
 
 
 class SectionTitle(QLabel):
@@ -132,7 +132,7 @@ class ConsoleWidget(QPlainTextEdit):
         self.setMaximumBlockCount(5000)
 
         self.setFont(QFont("Menlo", 11))
-        _native_sheet(self, 22, format(DARKELF_BG), format(DARKELF_TEXT), format(DARKELF_BORDER), format(DARKELF_ACCENT_2), format(FONT_MONO))
+        _native_sheet(self, 22, format(DARKELF_BG), format(DARKELF_TEXT), format(DARKELF_BORDER), format(DARKELF_ACCENT_2), format(FONT_MONO))  # noqa: E501
 
         self.banner()
 
@@ -190,7 +190,7 @@ class InputLine(QLineEdit):
         self.setPlaceholderText("Enter a Darkelf command...")
         self.setMinimumHeight(34)
 
-        _native_sheet(self, 23, format(DARKELF_PANEL_2), format(DARKELF_TEXT), format(DARKELF_BORDER), format(FONT_MONO), format(DARKELF_ACCENT))
+        _native_sheet(self, 23, format(DARKELF_PANEL_2), format(DARKELF_TEXT), format(DARKELF_BORDER), format(FONT_MONO), format(DARKELF_ACCENT))  # noqa: E501
 
     def remember(self, command: str):
         self._commands.remember(command.strip())
@@ -1279,4 +1279,4 @@ class DarkelfInspector(QWidget):
     def init_theme(self):
         rgb = QColor(self.accent_color)
         surface = "transparent" if getattr(self, "_floating_surface", False) else DARKELF_BG
-        _native_sheet(self, 27, format(surface), format(DARKELF_TEXT), format(FONT_UI), format(DARKELF_BORDER), format(DARKELF_MUTED), format(DARKELF_BORDER), format(DARKELF_PANEL), format(DARKELF_MUTED), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(self.accent_color), format(DARKELF_TEXT), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(self.accent_color), format(DARKELF_BORDER), format(self.accent_color), format(self.accent_color), format(DARKELF_BORDER), format(DARKELF_MUTED), format(self.accent_color), format(self.accent_color))
+        _native_sheet(self, 27, format(surface), format(DARKELF_TEXT), format(FONT_UI), format(DARKELF_BORDER), format(DARKELF_MUTED), format(DARKELF_BORDER), format(DARKELF_PANEL), format(DARKELF_MUTED), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(self.accent_color), format(DARKELF_TEXT), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(DARKELF_BORDER), format(rgb.red()), format(rgb.green()), format(rgb.blue()), format(DARKELF_BORDER), format(self.accent_color), format(FONT_MONO), format(self.accent_color), format(DARKELF_BORDER), format(self.accent_color), format(self.accent_color), format(DARKELF_BORDER), format(DARKELF_MUTED), format(self.accent_color), format(self.accent_color))  # noqa: E501

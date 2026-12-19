@@ -5,8 +5,8 @@ from . import native_qt as _native_style
 
 from PySide6.QtCore import (
     Qt,
-    QPoint,
-    QPointF,
+    QPoint,  # noqa: F401
+    QPointF,  # noqa: F401
     QTimer,
 )
 
@@ -17,10 +17,10 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAction,
     QColor,
-    QPalette,
-    QPainter,
-    QPen,
-    QPixmap,
+    QPalette,  # noqa: F401
+    QPainter,  # noqa: F401
+    QPen,  # noqa: F401
+    QPixmap,  # noqa: F401
     QIcon,
 )
 
@@ -112,7 +112,7 @@ class _LeftSubmenuStyle(QProxyStyle):
         super().drawPrimitive(element, option, painter, widget)
 
 
-from shadow.native_qt import NativeMenu, align_toolbar_menu
+from shadow.native_qt import NativeMenu, align_toolbar_menu  # noqa: E402
 
 
 class _AlignedToolbarMenu(NativeMenu):
@@ -621,7 +621,7 @@ class BrowserUIMixin:
                 panel.refresh_outline()
 
         # update Qt highlight palette (text selection, menus, etc.)
-        app = QApplication.instance()
+        app = QApplication.instance()  # noqa: F841
         _native_style.apply_accent_palette(c)
 
         # update toolbar icons

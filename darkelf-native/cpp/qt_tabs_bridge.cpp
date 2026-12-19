@@ -51,7 +51,7 @@ API int darkelf_qt_tabs_style(void *tabs, const char *accent) noexcept {
         QTabBar::tab:selected:hover {
             background: %3;
         }
-
+        
         QTabBar::close-button {
             image: url(:/qt-project.org/styles/commonstyle/images/standardbutton-close-16.png);
             width: 10px;

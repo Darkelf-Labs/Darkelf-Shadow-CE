@@ -691,11 +691,11 @@ extern "C" __attribute__((visibility("default"))) int darkelf_ui_sheet(void *ptr
             background: #10161f;
 
             color: white;
-
+    
             border: 1px solid )D749QSS");
  if(!values[29]) return 0; sheet += QString::fromUtf8(values[29]);
  sheet += QString::fromUtf8(R"D749QSS(;
-
+    
             border-radius: 10px;
 
             padding: 7px 10px;
@@ -759,7 +759,7 @@ extern "C" __attribute__((visibility("default"))) int darkelf_ui_sheet(void *ptr
         }
 
         QPushButton#AccentButton:hover {
-
+    
             background: )D749QSS");
  if(!values[35]) return 0; sheet += QString::fromUtf8(values[35]);
  sheet += QString::fromUtf8(R"D749QSS(;
