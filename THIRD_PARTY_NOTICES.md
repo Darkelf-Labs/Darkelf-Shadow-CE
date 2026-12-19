@@ -1,6 +1,6 @@
 # Darkelf Shadow CE — Third-Party Notices
 
-**Release:** 7.3.0
+**Release:** 7.5.5
 
 Darkelf Shadow CE is licensed under LGPL-3.0-only. Third-party components retain their own copyrights, licenses and attribution requirements.
 
@@ -228,3 +228,13 @@ Copyright © Darkelf Labs / Darkelf Shadow CE contributors. Third-party rights r
 
 - https://darkelfbrowser.com/
 - https://github.com/Darkelf-Labs/Darkelf-Shadow-CE
+
+## License clarification
+
+Darkelf Shadow CE and Darkelf Native original code are licensed under LGPL-3.0-only.
+
+The LGPL-2.1 license text is retained for applicable third-party FFmpeg components and does not constitute dual licensing of Darkelf.
+
+- Primary project license: LICENSE
+- Supplementary GPLv3 text: third_party/licenses/GPL-3.0.txt
+- FFmpeg license text: third_party/licenses/FFmpeg-LGPL-2.1.txt

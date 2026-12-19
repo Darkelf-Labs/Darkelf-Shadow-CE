@@ -130,7 +130,7 @@ log 'Custom Qt 6.12.1 SDK and compiled Darkelf WebAuthn markers verified'
 [[ -f "$ROOT/entitlements.plist" && -f "$ROOT/helper-entitlements.plist" ]] || die "Signing entitlements missing"
 LEGAL_FILES=(
   LICENSE
-  LICENSE.LGPL21
+  third_party/licenses/FFmpeg-LGPL-2.1.txt
   GPL-3.0.txt
   THIRD_PARTY_NOTICES.txt
   QT_SOURCE.md
