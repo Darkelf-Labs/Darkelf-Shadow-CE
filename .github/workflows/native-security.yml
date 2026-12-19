@@ -104,8 +104,8 @@ jobs:
             darkelf-native/cpp/qt_corners_bridge.mm \
             -o shadow/_native/libdarkelf_qt_bridge.dylib
 
-          lipo -verify_arch arm64 \
-            shadow/_native/libdarkelf_qt_bridge.dylib
+          lipo shadow/_native/libdarkelf_qt_bridge.dylib \
+            -verify_arch arm64
 
           otool -L \
             shadow/_native/libdarkelf_qt_bridge.dylib
