@@ -253,7 +253,7 @@ jobs:
 
   publish:
     name: Publish browser to PyPI
-    needs: [lint-build, native-build]
+    needs: [lint-build]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
 
