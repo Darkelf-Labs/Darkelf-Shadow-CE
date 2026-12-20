@@ -68,3 +68,7 @@ shadow/_native/
 *.tmp
 *.cer
 *.bak*
+
+# Generated release artifacts
+/dist-preview/
+*.pre-preview.bak
