@@ -145,11 +145,26 @@ jobs:
 
           metadata = info / "METADATA"
           content = metadata.read_text()
-          headers, separator, body = content.partition("\\n\\n")
+          newline = chr(10)
+          headers, separator, body = content.partition(newline * 2)
+
           for license_file in sorted(dest.glob("*.txt")):
               relative = license_file.relative_to(info / "licenses")
-              headers += f"\\nLicense-File: {relative.as_posix()}"
-          metadata.write_text(headers + "\\n\\n" + body)
+              headers += newline + f"License-File: {relative.as_posix()}"
+
+          metadata.write_text(headers + newline * 2 + body)
+
+          from email.parser import Parser
+
+          parsed = Parser().parsestr(metadata.read_text())
+          licenses = parsed.get_all("License-File", [])
+
+          assert len(licenses) == 4, licenses
+
+          for name in licenses:
+              assert (info / "licenses" / name).is_file(), name
+              print(f"PASS: Valid license metadata: {name}")
+
           LICENSES
 
           python -m wheel pack unpacked/darkelf_qt-1.0.0 -d licensed
