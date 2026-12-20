@@ -44,14 +44,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            echo "===== Windows Qt repository diagnostics ====="
-            for REPO in windows_x86 windows_x86_64; do
-              for PATHPART in qt6_6121 qt6_6121/qt6_6121; do
-                URL="https://download.qt.io/online/qtsdkrepository/$REPO/desktop/$PATHPART/Updates.xml"
-                curl -L -s -o /dev/null -w "%{http_code} %{url_effective}\\n" "$URL"
-              done
-            done
-            python -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -O "$RUNNER_TEMP/qt"
+            python native-build/install-windows-qt.py
           else
             python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.1 '${{ matrix.qtarch }}' -O "$RUNNER_TEMP/qt"
           fi
