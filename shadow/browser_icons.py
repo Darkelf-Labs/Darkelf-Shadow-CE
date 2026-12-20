@@ -97,3 +97,19 @@ def detect_nav_platform():
         return "Linux"
 
     return sys.platform
+
+
+def branded_pixmap(filename, color, size):
+    """Tint only the bundled brand artwork, preserving its alpha mask."""
+    from pathlib import Path
+    from PySide6.QtGui import QColor, QPainter, QPixmap
+    from PySide6.QtCore import Qt
+    pix = QPixmap(str(Path(__file__).parent / "assets" / filename))
+    if pix.isNull():
+        return pix
+    pix = pix.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    painter = QPainter(pix)
+    painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    painter.fillRect(pix.rect(), QColor(color))
+    painter.end()
+    return pix

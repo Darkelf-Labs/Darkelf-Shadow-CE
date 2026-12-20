@@ -1,9 +1,14 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QThread>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolButton>
 #include <QtGui/QColor>
-#define API extern "C" __attribute__((visibility("default")))
+#define API extern "C" DARKELF_EXPORT
 static bool ready() { auto *app = QApplication::instance(); return app && QThread::currentThread() == app->thread(); }
 API const char *darkelf_qt_tabs_version() noexcept { return QT_VERSION_STR; }
 static QString rgba(const QColor &c, const char *alpha) {

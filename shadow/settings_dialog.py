@@ -75,6 +75,9 @@ class DarkelfSettingsDialog(QDialog):
         # Refresh pages
         # ---------------
 
+        from .browser_icons import branded_pixmap
+        from PySide6.QtGui import QIcon
+        self.about_btn.setIcon(QIcon(branded_pixmap("darkelf-mark-128.png", c, 24)))
         _native_sheet(self.close_btn, 37, format(c))
         for page in self.pages:
             if hasattr(page, "applyAccent"):

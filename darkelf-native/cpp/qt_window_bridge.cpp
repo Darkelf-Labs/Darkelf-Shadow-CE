@@ -1,12 +1,17 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QCoreApplication>
 #include <QtCore/QThread>
 #include <QtCore/QtGlobal>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMainWindow>
-extern "C" __attribute__((visibility("default"))) const char *darkelf_qt_window_version() noexcept {
+extern "C" DARKELF_EXPORT const char *darkelf_qt_window_version() noexcept {
     return QT_VERSION_STR;
 }
-extern "C" __attribute__((visibility("default"))) int darkelf_qt_window_configure(void *pointer) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_qt_window_configure(void *pointer) noexcept {
     try {
         auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
         if (!app || QThread::currentThread() != app->thread() || !pointer) return -1;
@@ -20,7 +25,7 @@ extern "C" __attribute__((visibility("default"))) int darkelf_qt_window_configur
     } catch (...) { return -2; }
 }
 
-extern "C" __attribute__((visibility("default"))) int darkelf_qt_window_resize_edges(void *pointer, int x, int y) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_qt_window_resize_edges(void *pointer, int x, int y) noexcept {
     auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
     if (!app || QThread::currentThread() != app->thread() || !pointer) return -1;
     auto *w = static_cast<QMainWindow *>(pointer);
@@ -36,7 +41,7 @@ extern "C" __attribute__((visibility("default"))) int darkelf_qt_window_resize_e
 
 #include <QtWidgets/QLabel>
 #include <algorithm>
-extern "C" __attribute__((visibility("default"))) int darkelf_qt_link_preview(void *label, void *view, const char *target) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_qt_link_preview(void *label, void *view, const char *target) noexcept {
     try {
         auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
         if (!app || QThread::currentThread() != app->thread() || !label || !view || !target) return 0;

@@ -47,7 +47,7 @@ from PySide6.QtWebEngineCore import (
     QWebEnginePage,
 )
 
-from importlib import resources
+from .browser_icons import branded_pixmap
 
 # --------------------------------------------------
 # Darkelf
@@ -610,6 +610,9 @@ class BrowserUIMixin:
             return
         self.accent_color = color.name()
         c = self.accent_color
+        application_menu = getattr(self, "_application_menu", None)
+        if application_menu is not None:
+            application_menu.refresh()
         titlebar = self.menuWidget()
         if hasattr(titlebar, "refresh_outline"):
             titlebar.refresh_outline()
@@ -697,6 +700,7 @@ class BrowserUIMixin:
 
             if not getattr(view, "_is_homepage", False):
                 continue
+            self.update_tab_icon(view)
             js = f"""
             document.documentElement.style.setProperty('--accent', '{self.accent_color}');
             """
@@ -724,8 +728,7 @@ class BrowserUIMixin:
             if url.scheme().lower() in ("http", "https"):
                 view._is_homepage = False
             else:
-                icon_path = resources.files("shadow.assets").joinpath("darkelf-mark-128.png")
-                self.tabs.setTabIcon(index, QIcon(str(icon_path)))
+                self.tabs.setTabIcon(index, QIcon(branded_pixmap("darkelf-mark-128.png", self.accent_color, 32)))
                 return
 
         # Website favicon

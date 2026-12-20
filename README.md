@@ -1,4 +1,4 @@
-# Darkelf Shadow CE 7.5.5
+# Darkelf Shadow CE 7.5.8
 
 Privacy-focused browsing with a hybrid Rust, C++, Objective-C++, Python,
 JavaScript and Chromium architecture.
@@ -9,9 +9,11 @@ JavaScript and Chromium architecture.
 [Native PyPI](https://pypi.org/project/darkelf-native/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## Release 7.5.5
+## Release 7.5.8
 
-Darkelf Shadow CE 7.5.5 integrates the mandatory
+Source candidate: native Cocoa-style application menu, accent-aware About panel and Settings integration. macOS build, runtime validation and publication are pending.
+
+Darkelf Shadow CE 7.5.8 integrates the mandatory
 Darkelf Native 6.0.1 Rust backend.
 
 The application combines native filtering, browser services,
@@ -22,7 +24,7 @@ with a customized Chromium runtime in the official macOS DMG.
 
 | Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.5.5 |
+| Darkelf Shadow CE | 7.5.8 |
 | Darkelf Native | 6.0.1 |
 | Python | CPython 3.14.10 |
 | PySide6 | 6.12.1 |
@@ -46,7 +48,7 @@ with a customized Chromium runtime in the official macOS DMG.
 | HTML | Native homepage template |
 
 Both the Rust filtering backend and the unified native Qt
-bridge are mandatory in Darkelf Shadow CE 7.5.5.
+bridge are mandatory in Darkelf Shadow CE 7.5.8.
 
 The native Qt bridge is implemented in C++ and Objective-C++
 and built against Qt 6.12.1.
@@ -133,8 +135,8 @@ wheel availability before installing on other platforms.
 
 Download the published release assets:
 
-- Darkelf-Shadow-7.5.5.dmg
-- Darkelf-Shadow-7.5.5.dmg.sha256
+- Darkelf-Shadow-7.5.8.dmg
+- Darkelf-Shadow-7.5.8.dmg.sha256
 
 From:
 
@@ -142,7 +144,7 @@ https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases
 
 Verify the downloaded DMG:
 
-    shasum -a 256 -c Darkelf-Shadow-7.5.5.dmg.sha256
+    shasum -a 256 -c Darkelf-Shadow-7.5.8.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
@@ -151,10 +153,10 @@ runtime and packaged macOS integrations.
 
 ### Python package availability
 
-Darkelf Shadow CE 7.5.5 requires a platform-specific
+Darkelf Shadow CE 7.5.8 requires a platform-specific
 native Qt bridge in addition to Darkelf Native 6.0.1.
 
-The 7.5.5 Python distribution is pending native bridge
+The 7.5.8 Python distribution is pending native bridge
 packaging and runtime validation.
 
 The existing Darkelf Native 6.0.1 wheels remain available

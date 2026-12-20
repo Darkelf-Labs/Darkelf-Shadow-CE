@@ -1,3 +1,8 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QCoreApplication>
 #include <QtCore/QThread>
 #include <QtCore/QtGlobal>
@@ -5,10 +10,10 @@
 #include <QtWidgets/QToolBar>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QVariant>
-extern "C" __attribute__((visibility("default"))) const char *darkelf_qt_build_version() noexcept {
+extern "C" DARKELF_EXPORT const char *darkelf_qt_build_version() noexcept {
     return QT_VERSION_STR;
 }
-extern "C" __attribute__((visibility("default"))) int darkelf_qt_toolbar_configure(void *pointer) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_qt_toolbar_configure(void *pointer) noexcept {
     try {
         auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
         if (!app || QThread::currentThread() != app->thread() || !pointer) return -1;

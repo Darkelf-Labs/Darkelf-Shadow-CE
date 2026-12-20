@@ -53,6 +53,20 @@ def _is_native_darkelf_app():
     return False
 
 
+def create_browser_profile(app):
+    from PySide6.QtWebEngineCore import QWebEngineProfile
+    if _is_native_darkelf_app():
+        # Native DMG app: named profile for custom-engine authentication.
+        profile = QWebEngineProfile("Darkelf", app)
+    else:
+        # PyPI, source launches and other standard builds: off the record.
+        profile = QWebEngineProfile(app)
+
+    profile.setHttpCacheType(QWebEngineProfile.MemoryHttpCache)
+    profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
+    return profile
+
+
 def main():
     # Keep installed and source entry points consistent; preserve explicit overrides.
     os.environ.setdefault("DARKELF_COMPATIBILITY_PREVIEW", "1")
@@ -65,7 +79,7 @@ def main():
     initialize_chromium_flags()
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QPalette, QColor
-    from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings, QWebEngineScript
+    from PySide6.QtWebEngineCore import QWebEngineSettings, QWebEngineScript
     from shadow.filter_runtime import NativeFilterRuntime, EASYLIST_URLS
     from shadow.miniai import DarkelfMiniAISentinel
     from shadow.browser import DarkelfBrowser
@@ -137,15 +151,7 @@ def main():
     # DISTRIBUTION-AWARE PROFILE SETUP
     # -----------------------------
 
-    if _is_native_darkelf_app():
-        # Native DMG app: named profile for custom-engine authentication.
-        profile = QWebEngineProfile("Darkelf", app)
-    else:
-        # PyPI, source launches and other standard builds: off the record.
-        profile = QWebEngineProfile(app)
-
-    profile.setHttpCacheType(QWebEngineProfile.MemoryHttpCache)
-    profile.setPersistentCookiesPolicy(QWebEngineProfile.NoPersistentCookies)
+    profile = create_browser_profile(app)
 
     # Force English for server-side content negotiation
     profile.setHttpAcceptLanguage(startup_accept_language())
@@ -216,6 +222,10 @@ def main():
 
     browser.repaint()
     browser.update()
+
+    from shadow.app_menu import install_application_menu
+
+    install_application_menu(browser)
 
     return app.exec()
 
