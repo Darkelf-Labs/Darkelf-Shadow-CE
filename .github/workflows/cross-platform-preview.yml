@@ -118,6 +118,45 @@ jobs:
 
           python -m auditwheel repair             --plat "$PLATFORM"             --exclude libQt6Core.so.6             --exclude libQt6Gui.so.6             --exclude libQt6Widgets.so.6             --exclude libQt6Svg.so.6             --wheel-dir repaired             dist/darkelf_qt-*.whl
 
+          python -m pip install wheel
+
+          mkdir -p unpacked licensed
+
+          python -m wheel unpack repaired/*.whl -d unpacked
+
+          python - <<'LICENSES'
+          from pathlib import Path
+          import shutil
+
+          root = next(Path("unpacked").iterdir())
+          info = next(root.glob("*.dist-info"))
+          dest = info / "licenses" / "third_party"
+          dest.mkdir(parents=True, exist_ok=True)
+
+          for package in (
+              "libglvnd0",
+              "libglx0",
+              "libopengl0",
+          ):
+              source = Path("/usr/share/doc") / package / "copyright"
+              assert source.is_file(), f"Missing license: {package}"
+              shutil.copyfile(source, dest / f"{package}-copyright.txt")
+              print(f"PASS: Included {package} copyright notice")
+
+          metadata = info / "METADATA"
+          content = metadata.read_text()
+          headers, separator, body = content.partition("\\n\\n")
+          for license_file in sorted(dest.glob("*.txt")):
+              relative = license_file.relative_to(info / "licenses")
+              headers += f"\\nLicense-File: {relative.as_posix()}"
+          metadata.write_text(headers + "\\n\\n" + body)
+          LICENSES
+
+          python -m wheel pack unpacked/darkelf_qt-1.0.0 -d licensed
+
+          rm repaired/*.whl
+          cp licensed/*.whl repaired/
+
           python -m twine check repaired/*.whl
 
           python - <<'CHECK'
