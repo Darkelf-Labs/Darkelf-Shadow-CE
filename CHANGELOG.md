@@ -1,5 +1,12 @@
 # Darkelf Shadow CE Changelog
 
+## 7.5.8
+
+- Cocoa-inspired native AppKit application menu with accent-aware custom link rows.
+- Native Qt About panel, existing Settings integration, and browser-local project links.
+- Extended native build and sanitizer smoke coverage.
+- Source candidate; macOS build and runtime validation pending.
+
 ## 7.5.5
 
 ### Native Architecture

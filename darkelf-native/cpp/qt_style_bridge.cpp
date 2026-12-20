@@ -1,9 +1,14 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QThread>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QMenu>
-#define API extern "C" __attribute__((visibility("default")))
+#define API extern "C" DARKELF_EXPORT
 API const char *darkelf_style_version() noexcept { return QT_VERSION_STR; }
 API int darkelf_style_0(void *p, const char *a0, const char *a1) noexcept { try { auto *app = QApplication::instance(); if (!app || QThread::currentThread() != app->thread() || !p) return 0; auto q = QString::fromUtf8(R"QSS(
         QLineEdit {

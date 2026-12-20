@@ -15,7 +15,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QPainter,  # noqa: F401
-    QPixmap,
     QDesktopServices,
 )
 
@@ -34,7 +33,6 @@ from PySide6.QtWidgets import (
 
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 
-from importlib.resources import files
 
 
 def accent(browser):
@@ -772,33 +770,15 @@ class AboutPage(QWidget):
         logo = QLabel()
         logo.setAlignment(Qt.AlignCenter)
 
-        try:
-            logo_path = files("shadow").joinpath("assets/darkelf-256.png")
-            pixmap = QPixmap(str(logo_path))
-
-            if pixmap.isNull():
-                raise RuntimeError(f"Unable to load logo: {logo_path}")
-
-            logo.setPixmap(
-                pixmap.scaled(
-                    88,
-                    88,
-                    Qt.KeepAspectRatio,
-                    Qt.SmoothTransformation,
-                )
-            )
-
-        except Exception as e:
-            print("Logo load failed:", e)
-
-            logo.setText("Darkelf")
-            native_settings.static_style(logo, 18)
+        self.logo = logo
+        from .browser_icons import branded_pixmap
+        logo.setPixmap(branded_pixmap("darkelf-mark-256.png", accent, 88))
 
         title = QLabel("Darkelf Shadow")
         title.setAlignment(Qt.AlignCenter)
         native_settings.static_style(title, 8)
 
-        version = SettingsChip("Version 7.5.5", accent)
+        version = SettingsChip("Version 7.5.8", accent)
         license_chip = SettingsChip("LGPL-3.0", accent)
 
         badges = QHBoxLayout()
@@ -937,6 +917,8 @@ class AboutPage(QWidget):
 
     def applyAccent(self):
         c = QColor(self.browser.accent_color).name()
+        from .browser_icons import branded_pixmap
+        self.logo.setPixmap(branded_pixmap("darkelf-mark-256.png", c, 88))
         for chip in self.findChildren(SettingsChip):
             chip.setColor(c)
         for btn in self.findChildren(QPushButton):

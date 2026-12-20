@@ -1,8 +1,8 @@
 #!/bin/bash
-# Darkelf Shadow CE 7.5.5 — Native hybrid backend 6.0.1 / Rust-enabled Chromium / PySide6/Qt 6.12.1 / custom QtWebEngine 6.140.0 built against Qt 6.12.1.
+# Darkelf Shadow CE 7.5.8 — Native hybrid backend 6.0.1 / Rust-enabled Chromium / PySide6/Qt 6.12.1 / custom QtWebEngine 6.140.0 built against Qt 6.12.1.
 # Based on Sign-Darkelf-Steps-Master-7.0.27-ORIGINAL-WORKFLOW-TOUCHID-FIXED.py.
 set -Eeuo pipefail
-# Use --resume-after-build to reuse an existing Nuitka-built 7.5.5 app.
+# Use --resume-after-build to reuse an existing Nuitka-built 7.5.8 app.
 RESUME_AFTER_BUILD=false
 if [[ "${1:-}" == "--resume-after-build" && $# -eq 1 ]]; then RESUME_AFTER_BUILD=true
 elif (( $# != 0 )); then echo "Usage: $0 [--resume-after-build]" >&2; exit 2; fi
@@ -11,8 +11,8 @@ unset DYLD_FRAMEWORK_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_FA
 unset QTWEBENGINEPROCESS_PATH QTWEBENGINE_RESOURCES_PATH QTWEBENGINE_LOCALES_PATH
 
 BASE="$HOME/Desktop/darkelf_backup_release"
-ROOT="$BASE/darkelf-7.5.5-native"
-VERSION="7.5.5"
+ROOT="$BASE/darkelf-7.5.8-native"
+VERSION="7.5.8"
 IDENTITY="Developer ID Application: KEVIN JAMES MOORE (C7352X2Z2S)"
 TEAM="C7352X2Z2S"
 BUNDLE_ID="com.darkelfbrowser.shadow"
@@ -24,12 +24,13 @@ RUST_STAGE="$QT_ROOT/qtwebengine-rust-264-stage"
 EXPECTED_CHROMIUM="140.0.7339.264"
 EXPECTED_STAGE_SHA="bae719b47bcddc32d938541c73e39cd1f6356b3f2059afdc6ef5f61cf98bbb0a"
 CUSTOM="$RUST_STAGE/lib/QtWebEngineCore.framework"
-PYTHON="$HOME/Desktop/darkelf-qt612-build/shadow-py314-nuitka413/bin/python"
+PYTHON="$HOME/Desktop/darkelf-qt612-build/shadow-py314-portable-macos15/bin/python"
+export MACOSX_DEPLOYMENT_TARGET=26.0
 NATIVE_SRC="${DARKELF_NATIVE_SRC:-$ROOT/darkelf-native}"
 NATIVE_VERSION="6.0.1"
 NATIVE_WHEEL="${DARKELF_NATIVE_WHEEL:-$BASE/native-wheels/darkelf_native-$NATIVE_VERSION-cp314-cp314-macosx_11_0_arm64.whl}"
-BUILD="$ROOT/build-qt6121-web61400-rust-$VERSION-native601-release"
-STAGING="$ROOT/dmg-qt6121-web61400-rust-$VERSION-native601-release"
+BUILD="$ROOT/build-qt6121-web61400-rust-$VERSION-native601-macos26"
+STAGING="$ROOT/dmg-qt6121-web61400-rust-$VERSION-native601-macos26"
 APP="$BUILD/main.app"
 FW="$APP/Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCore.framework"
 HELPER="$FW/Helpers/QtWebEngineProcess.app"
@@ -162,7 +163,7 @@ if [[ "$RESUME_AFTER_BUILD" == true ]]; then
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" == "$VERSION" ]] || die 'Cannot resume: built app version mismatch'
   [[ -f "$BUILD/about-release-version" && "$(cat "$BUILD/about-release-version")" == "$VERSION" ]] || die 'Cannot resume: About version was not synchronized before compilation; fresh build required'
   printf '%s\n' 'WARNING: Resume does not rebuild Nuitka-generated initialization code.'
-  confirm 'Reuse existing v7.5.5 Nuitka app and continue with framework installation/signing?'
+  confirm 'Reuse existing v7.5.8 Nuitka app and continue with framework installation/signing?'
 else
   [[ ! -e "$DMG" ]] || die "Output DMG already exists; move it manually before rebuilding: $DMG"
   confirm "This will clear only ${BUILD##*/}/ and ${STAGING##*/}/ then build $VERSION."
@@ -324,7 +325,7 @@ for i, node in enumerate(tree.body):
         break
 updated = ''.join(lines[:idx]) + block + ''.join(lines[idx:])
 ast.parse(updated)
-backup = p.with_name('main.py.pre-release-7.5.5.bak')
+backup = p.with_name('main.py.pre-release-7.5.8.bak')
 if not backup.exists():
     backup.write_text(p.read_text())
 p.write_text(updated)
@@ -371,6 +372,8 @@ done
 /usr/libexec/PlistBuddy -c 'Add :NSSupportsAutomaticGraphicsSwitching bool true' "$PLIST"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleGetInfoString string Darkelf Shadow Web Browser' "$PLIST"
 /usr/libexec/PlistBuddy -c 'Add :NSBluetoothAlwaysUsageDescription string Darkelf Shadow uses Bluetooth only when a website requests a Bluetooth-enabled security key or device.' "$PLIST"
+/usr/libexec/PlistBuddy -c "Delete :LSMinimumSystemVersion" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 26.0" "$PLIST"
 plutil -lint "$PLIST"
 printf '%s\n' "$NATIVE_VERSION" > "$BUILD/native-release-version"
 printf '%s\n' "$VERSION" > "$BUILD/about-release-version"

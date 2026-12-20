@@ -1,0 +1,292 @@
+name: Cross-platform preview (no publication)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, preview/7.5.8]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            qtarch: clang_64
+            host: mac
+          - runner: windows-latest
+            arch: x64
+            qtarch: win64_msvc2022_64
+            host: windows
+          - runner: ubuntu-24.04
+            arch: x64
+            qtarch: linux_gcc_64
+            host: linux
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            qtarch: linux_gcc_arm64
+            host: linux_arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          architecture: ${{ matrix.arch }}
+      - name: Linux display dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0 libnss3 libasound2t64 libgl-dev libglx-dev libopengl-dev libegl-dev libopus0 libminizip1t64 libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0 libxcb-xfixes0 libxcb-shape0 libxcb-randr0 libxcb-sync1 libxcb-xkb1 libxkbcommon0 libdbus-1-3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libdrm2 libfontconfig1 libfreetype6 libatk1.0-0t64 libatk-bridge2.0-0t64
+      - name: Install tools and runtime
+        run: python -m pip install build twine pipx aqtinstall PySide6==6.12.1 darkelf-native==6.0.1
+      - name: Install Qt SDK
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python native-build/install-windows-qt.py
+          else
+            python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.1 '${{ matrix.qtarch }}' -O "$RUNNER_TEMP/qt"
+          fi
+      - name: Compile bridge
+        shell: bash
+        run: |
+          SDK=$(find "$RUNNER_TEMP/qt" -name Qt6Config.cmake -print -quit)
+          test -n "$SDK"
+          cmake -S native-build -B "$RUNNER_TEMP/bridge" -DCMAKE_PREFIX_PATH="$(dirname "$SDK")" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/bridge" --config Release --parallel 2
+          cmake --install "$RUNNER_TEMP/bridge" --config Release --prefix "$PWD/darkelf-qt/darkelf_qt"
+      - name: Build wheels
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export ARCHFLAGS="-arch arm64"
+            export _PYTHON_HOST_PLATFORM="macosx-15.0-arm64"
+            export MACOSX_DEPLOYMENT_TARGET=15.0
+          fi
+
+          python -m build --wheel --outdir "$PWD/dist" darkelf-qt
+
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_qt-*-macosx_15_0_arm64.whl")), "Incorrect macOS wheel tag"'
+            lipo darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.dylib -verify_arch arm64
+            test "$(lipo -archs darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.dylib)" = arm64
+          fi
+          python -m build --wheel --outdir "$PWD/dist" .
+          python -m twine check dist/*.whl
+          python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-7.5.8-py3-none-any.whl"))'
+      - name: Audit Linux wheel compatibility
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install auditwheel
+          echo "===== AUDITWHEEL REPORT ====="
+          python -m auditwheel show dist/darkelf_qt-*.whl
+
+          BRIDGE="darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.so"
+
+          echo "===== ELF DEPENDENCIES ====="
+          readelf -d "$BRIDGE"
+
+          echo "===== VERSIONED SYMBOLS ====="
+          readelf --version-info "$BRIDGE"
+
+          echo "===== REQUIRED GLIBC AND C++ VERSIONS ====="
+          objdump -T "$BRIDGE" | grep -E 'GLIBC_|GLIBCXX_|CXXABI_' || true
+
+      - name: Prepare Linux distribution wheel
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y patchelf
+
+          ARCH=$(uname -m)
+
+          case "$ARCH" in
+            x86_64)
+              PLATFORM=manylinux_2_38_x86_64
+              ;;
+            aarch64)
+              PLATFORM=manylinux_2_39_aarch64
+              ;;
+            *)
+              exit 1
+              ;;
+          esac
+
+          mkdir -p repaired
+
+          python -m auditwheel repair             --plat "$PLATFORM"             --exclude libQt6Core.so.6             --exclude libQt6Gui.so.6             --exclude libQt6Widgets.so.6             --exclude libQt6Svg.so.6             --wheel-dir repaired             dist/darkelf_qt-*.whl
+
+          python -m pip install wheel
+
+          mkdir -p unpacked licensed
+
+          python -m wheel unpack repaired/*.whl -d unpacked
+
+          python - <<'LICENSES'
+          from pathlib import Path
+          import shutil
+
+          root = next(Path("unpacked").iterdir())
+          info = next(root.glob("*.dist-info"))
+          dest = info / "licenses" / "third_party"
+          dest.mkdir(parents=True, exist_ok=True)
+
+          for package in (
+              "libglvnd0",
+              "libglx0",
+              "libopengl0",
+          ):
+              source = Path("/usr/share/doc") / package / "copyright"
+              assert source.is_file(), f"Missing license: {package}"
+              shutil.copyfile(source, dest / f"{package}-copyright.txt")
+              print(f"PASS: Included {package} copyright notice")
+
+          from email.parser import BytesParser
+          from email.policy import compat32
+
+          metadata = info / "METADATA"
+
+          parsed = BytesParser(
+              policy=compat32
+          ).parsebytes(metadata.read_bytes())
+
+          for license_file in sorted(dest.glob("*.txt")):
+              relative = license_file.relative_to(info / "licenses")
+              parsed["License-File"] = relative.as_posix()
+
+          metadata.write_bytes(
+              parsed.as_bytes(
+                  policy=compat32.clone(max_line_length=0)
+              )
+          )
+
+          verified = BytesParser(
+              policy=compat32
+          ).parsebytes(metadata.read_bytes())
+
+          licenses = verified.get_all("License-File", [])
+
+          assert len(licenses) == 4, licenses
+
+          for name in licenses:
+              assert (info / "licenses" / name).is_file(), name
+              print(f"PASS: Valid license metadata: {name}")
+
+          print("PASS: All four license entries verified")
+
+          LICENSES
+
+          python -m wheel pack unpacked/darkelf_qt-1.0.0 -d licensed
+
+          rm repaired/*.whl
+          cp licensed/*.whl repaired/
+
+          python -m twine check repaired/*.whl
+
+          python - <<'CHECK'
+          from pathlib import Path
+          import zipfile
+
+          wheels = list(Path("repaired").glob("*.whl"))
+          assert len(wheels) == 1
+
+          with zipfile.ZipFile(wheels[0]) as z:
+              binaries = [
+                  n for n in z.namelist()
+                  if ".so" in Path(n).name
+              ]
+              print("Native libraries:", binaries)
+              assert not any(
+                  Path(n).name.startswith("libQt6")
+                  for n in binaries
+              ), "Duplicate Qt runtime detected"
+
+          print("PASS: No duplicate Qt libraries")
+          CHECK
+
+          mkdir -p original-linux-wheels
+          mv dist/darkelf_qt-*.whl original-linux-wheels/
+          cp repaired/*.whl dist/
+
+          ls -lh dist/
+
+      - name: Configure private pipx environment
+        shell: bash
+        run: |
+          echo "PIPX_HOME=$RUNNER_TEMP/pipx-home" >> "$GITHUB_ENV"
+          echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx-bin" >> "$GITHUB_ENV"
+
+      - name: Install candidate using pipx
+        shell: bash
+        run: |
+          python -m pipx install --python "$(python -c 'import sys; print(sys.executable)')" --pip-args="--find-links=$PWD/dist" "$PWD/dist/darkelf_shadow-7.5.8-py3-none-any.whl"
+      - name: Test installed bridge and profile
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+          test -f "$PY"
+          cp native-build/smoke-installed.py "$RUNNER_TEMP/smoke-installed.py"
+          cd "$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            SITE=$("$PY" -c 'import sysconfig; print(sysconfig.get_path("platlib"))')
+            echo "===== Qt XCB dependencies ====="
+            ldd "$SITE/PySide6/Qt/plugins/platforms/libqxcb.so"
+            echo "===== Qt WebEngine dependencies ====="
+            ldd "$SITE/PySide6/Qt/lib/libQt6WebEngineCore.so.6"
+            QT_DEBUG_PLUGINS=1 xvfb-run -a "$PY" -X faulthandler smoke-installed.py
+          else
+            "$PY" smoke-installed.py
+          fi
+      - name: Test installed WebEngine runtime
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+
+          cp native-build/smoke-webengine-runtime.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$PY" -X faulthandler -u smoke-webengine-runtime.py
+          else
+            "$PY" -X faulthandler -u smoke-webengine-runtime.py
+          fi
+
+      - name: Test complete installed Darkelf browser
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+
+          cp native-build/smoke-browser-runtime.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$PY" -X faulthandler -u smoke-browser-runtime.py
+          else
+            "$PY" -X faulthandler -u smoke-browser-runtime.py
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ matrix.runner }}
+          path: dist/*.whl

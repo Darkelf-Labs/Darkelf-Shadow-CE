@@ -1,7 +1,12 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QThread>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
-extern "C" __attribute__((visibility("default"))) int darkelf_ui_sheet(void *ptr, int id, const char *const *values, int count) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_ui_sheet(void *ptr, int id, const char *const *values, int count) noexcept {
  try {
  auto *app=QApplication::instance(); if(!app || QThread::currentThread()!=app->thread() || !ptr || count<0 || (count && !values)) return 0;
  QString sheet;
@@ -1148,7 +1153,7 @@ extern "C" __attribute__((visibility("default"))) int darkelf_ui_sheet(void *ptr
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QPushButton>
-extern "C" __attribute__((visibility("default"))) int darkelf_download_row(void *parent, void *label, void *progress, void *button) noexcept {
+extern "C" DARKELF_EXPORT int darkelf_download_row(void *parent, void *label, void *progress, void *button) noexcept {
  try {
  auto *app=QApplication::instance(); if(!app || QThread::currentThread()!=app->thread() || !parent || !label || !progress || !button) return 0;
  auto *w=static_cast<QWidget*>(parent); if(w->layout()) return 0;

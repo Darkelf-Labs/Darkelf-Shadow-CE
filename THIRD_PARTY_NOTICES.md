@@ -1,6 +1,6 @@
 # Darkelf Shadow CE — Third-Party Notices
 
-**Release:** 7.5.5
+**Release:** 7.5.8
 
 Darkelf Shadow CE is licensed under LGPL-3.0-only. Third-party components retain their own copyrights, licenses and attribution requirements.
 

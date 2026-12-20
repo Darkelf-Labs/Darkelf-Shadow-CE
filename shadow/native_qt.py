@@ -1,5 +1,6 @@
 """Single persistent native Qt library; borrowed Qt pointers stay on GUI thread."""
 import ctypes as C
+import sys
 from pathlib import Path
 from PySide6.QtCore import QThread, qVersion, Qt
 from PySide6.QtGui import QAction, QIcon
@@ -13,7 +14,12 @@ def _bridge():
     if app is None or QThread.currentThread()!=app.thread():
         raise RuntimeError("Native Qt requires GUI thread")
     if _lib is None:
-        lib=C.CDLL(str(Path(__file__).resolve().parent / "_native/libdarkelf_qt_bridge.dylib"))
+        filename = {"darwin": "libdarkelf_qt_bridge.dylib", "win32": "darkelf_qt_bridge.dll"}.get(sys.platform, "libdarkelf_qt_bridge.so")
+        local = Path(__file__).resolve().parent / "_native" / filename
+        if not local.is_file():
+            from darkelf_qt import library_path
+            local = library_path()
+        lib=C.CDLL(str(local))
         lib.darkelf_qt_build_version.argtypes=[]
         lib.darkelf_qt_build_version.restype=C.c_char_p
         if lib.darkelf_qt_build_version().decode()!=qVersion():

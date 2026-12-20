@@ -1,3 +1,8 @@
+#ifdef _WIN32
+#define DARKELF_EXPORT __declspec(dllexport)
+#else
+#define DARKELF_EXPORT __attribute__((visibility("default")))
+#endif
 #include <QtCore/QThread>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMenu>
@@ -5,7 +10,7 @@
 #include <QtGui/QScreen>
 #include <QtGui/QAction>
 #include <algorithm>
-#define API extern "C" __attribute__((visibility("default")))
+#define API extern "C" DARKELF_EXPORT
 static bool ready() { auto *app = QApplication::instance(); return app && QThread::currentThread() == app->thread(); }
 API const char *darkelf_qt_menu_version() noexcept { return QT_VERSION_STR; }
 API void *darkelf_qt_menu_action(void *menu, const char *text) noexcept {

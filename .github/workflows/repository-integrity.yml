@@ -99,6 +99,10 @@ jobs:
           required = [
               "darkelf-native/cpp/qt_toolbar_bridge.cpp",
               "darkelf-native/cpp/qt_window_bridge.cpp",
+              "darkelf-native/cpp/qt_appmenu_bridge.mm",
+              "darkelf-native/cpp/qt_about_bridge.cpp",
+              "shadow/app_menu.py",
+              "native-build/smoke-about.py",
               "darkelf-native/src/qt_shim.rs",
               "darkelf-native/src/browser_backend.rs",
               "darkelf-native/src/homepage.html",

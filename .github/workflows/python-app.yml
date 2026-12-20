@@ -253,7 +253,7 @@ jobs:
 
   publish:
     name: Publish browser to PyPI
-    needs: [lint-build]
+    needs: [lint-build, publish-qt, publish-native]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
 
@@ -276,8 +276,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          gh release download v7.5.5 \
-            --pattern 'darkelf_shadow-7.5.5-cp314-cp314-macosx_15_0_arm64.whl' \
+          gh release download v7.5.8 \
+            --pattern 'darkelf_shadow-7.5.8-py3-none-any.whl' \
             --dir dist
 
       - name: Validate release wheel
@@ -290,8 +290,9 @@ jobs:
           wheels = list(Path("dist").glob("*.whl"))
           assert len(wheels) == 1
           with ZipFile(wheels[0]) as z:
-              assert "shadow/_native/libdarkelf_qt_bridge.dylib" in z.namelist()
-          print("Native browser wheel verified")
+              assert "shadow/_native/libdarkelf_qt_bridge.dylib" not in z.namelist()
+              assert not any(n.endswith((".so", ".dll", ".dylib")) for n in z.namelist())
+          print("Universal browser wheel verified")
           CHECK
 
       - name: Publish browser package
@@ -323,6 +324,46 @@ jobs:
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
 
       - name: Publish native wheels
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  publish-qt:
+    name: Publish Qt bridge wheels to PyPI
+    needs: [lint-build]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      id-token: write
+
+    environment:
+      name: pypi-qt
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Download Qt release wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh release download v7.5.8 \
+            --pattern 'darkelf_qt-1.0.0-*.whl' \
+            --dir dist
+
+      - name: Validate Qt wheels
+        run: |
+          python -m pip install twine
+          python -m twine check dist/*.whl
+          test "$(find dist -name '*.whl' | wc -l)" -eq 4
+
+      - name: Publish Qt bridge package
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
