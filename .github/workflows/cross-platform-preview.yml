@@ -143,27 +143,38 @@ jobs:
               shutil.copyfile(source, dest / f"{package}-copyright.txt")
               print(f"PASS: Included {package} copyright notice")
 
+          from email.parser import BytesParser
+          from email.policy import compat32
+
           metadata = info / "METADATA"
-          content = metadata.read_text()
-          newline = chr(10)
-          headers, separator, body = content.partition(newline * 2)
+
+          parsed = BytesParser(
+              policy=compat32
+          ).parsebytes(metadata.read_bytes())
 
           for license_file in sorted(dest.glob("*.txt")):
               relative = license_file.relative_to(info / "licenses")
-              headers += newline + f"License-File: {relative.as_posix()}"
+              parsed["License-File"] = relative.as_posix()
 
-          metadata.write_text(headers + newline * 2 + body)
+          metadata.write_bytes(
+              parsed.as_bytes(
+                  policy=compat32.clone(max_line_length=0)
+              )
+          )
 
-          from email.parser import Parser
+          verified = BytesParser(
+              policy=compat32
+          ).parsebytes(metadata.read_bytes())
 
-          parsed = Parser().parsestr(metadata.read_text())
-          licenses = parsed.get_all("License-File", [])
+          licenses = verified.get_all("License-File", [])
 
           assert len(licenses) == 4, licenses
 
           for name in licenses:
               assert (info / "licenses" / name).is_file(), name
               print(f"PASS: Valid license metadata: {name}")
+
+          print("PASS: All four license entries verified")
 
           LICENSES
 
