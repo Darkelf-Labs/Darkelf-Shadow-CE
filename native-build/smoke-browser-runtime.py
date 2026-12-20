@@ -6,7 +6,7 @@ from shadow.cli import main, initialize_chromium_flags
 
 initialize_chromium_flags()
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtWidgets import QApplication, QTabWidget
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -45,6 +45,10 @@ def tested_exec(*args):
     app = QApplication.instance()
 
     def fail(message):
+        if state["error"] is not None:
+            return
+        timer.stop()
+        state["checking"] = True
         state["error"] = message
         print("FAIL:", message, flush=True)
         app.exit(1)
@@ -79,11 +83,25 @@ def tested_exec(*args):
 
             matching = [
                 view for view in views
-                if view.url().toString() == url
+                if (
+                    view.url().scheme() == "http"
+                    and view.url().host() == "127.0.0.1"
+                    and view.url().port() == server.server_port
+                    and view.url().path() == "/"
+                )
                 and view.title() == "Darkelf Full Runtime"
             ]
 
             if not matching:
+                observed = [
+                    (view.url().toString(), view.title())
+                    for view in views
+                ]
+
+                if state.get("observed") != observed:
+                    state["observed"] = observed
+                    print("Observed browser pages:", observed, flush=True)
+
                 return
 
             state["checking"] = True
@@ -131,7 +149,12 @@ def tested_exec(*args):
         if not state["passed"] else None,
     )
 
-    return original_exec()
+    app.aboutToQuit.connect(timer.stop)
+
+    try:
+        return original_exec()
+    finally:
+        timer.stop()
 
 
 QApplication.exec = staticmethod(tested_exec)
