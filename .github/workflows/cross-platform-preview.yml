@@ -244,6 +244,26 @@ jobs:
           else
             "$PY" smoke-installed.py
           fi
+      - name: Test installed WebEngine runtime
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+
+          cp native-build/smoke-webengine-runtime.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$PY" -X faulthandler -u smoke-webengine-runtime.py
+          else
+            "$PY" -X faulthandler -u smoke-webengine-runtime.py
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
