@@ -37,15 +37,21 @@ jobs:
           architecture: ${{ matrix.arch }}
       - name: Linux display dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0 libnss3 libasound2t64 libgl-dev libglx-dev libopengl-dev libegl-dev libopus0 libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0 libxcb-xfixes0 libxcb-shape0 libxcb-randr0 libxcb-sync1 libxcb-xkb1 libxkbcommon0 libdbus-1-3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libdrm2 libfontconfig1 libfreetype6 libatk1.0-0t64 libatk-bridge2.0-0t64
+        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0 libnss3 libasound2t64 libgl-dev libglx-dev libopengl-dev libegl-dev libopus0 libminizip1t64 libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0 libxcb-xfixes0 libxcb-shape0 libxcb-randr0 libxcb-sync1 libxcb-xkb1 libxkbcommon0 libdbus-1-3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libdrm2 libfontconfig1 libfreetype6 libatk1.0-0t64 libatk-bridge2.0-0t64
       - name: Install tools and runtime
         run: python -m pip install build twine pipx aqtinstall PySide6==6.12.1 darkelf-native==6.0.1
       - name: Install Qt SDK
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            python -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -O "$RUNNER_TEMP/qt" || \
-            python -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -b https://download.qt.io/archive -O "$RUNNER_TEMP/qt"
+            echo "===== Windows Qt repository diagnostics ====="
+            for REPO in windows_x86 windows_x86_64; do
+              for PATHPART in qt6_6121 qt6_6121/qt6_6121; do
+                URL="https://download.qt.io/online/qtsdkrepository/$REPO/desktop/$PATHPART/Updates.xml"
+                curl -L -s -o /dev/null -w "%{http_code} %{url_effective}\\n" "$URL"
+              done
+            done
+            python -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -O "$RUNNER_TEMP/qt"
           else
             python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.1 '${{ matrix.qtarch }}' -O "$RUNNER_TEMP/qt"
           fi
