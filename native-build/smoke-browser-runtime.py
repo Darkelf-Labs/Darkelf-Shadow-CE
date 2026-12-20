@@ -6,10 +6,10 @@ from shadow.cli import main, initialize_chromium_flags
 
 initialize_chromium_flags()
 
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtWidgets import QApplication, QTabWidget
-from PySide6.QtWebEngineCore import QWebEngineProfile
-from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtWidgets import QApplication, QTabWidget  # noqa: E402
+from PySide6.QtWebEngineCore import QWebEngineProfile  # noqa: E402
+from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 
 
 class Handler(BaseHTTPRequestHandler):

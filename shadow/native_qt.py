@@ -14,7 +14,9 @@ def _bridge():
     if app is None or QThread.currentThread()!=app.thread():
         raise RuntimeError("Native Qt requires GUI thread")
     if _lib is None:
-        filename = {"darwin": "libdarkelf_qt_bridge.dylib", "win32": "darkelf_qt_bridge.dll"}.get(sys.platform, "libdarkelf_qt_bridge.so")
+        filename = {"darwin": "libdarkelf_qt_bridge.dylib", "win32": "darkelf_qt_bridge.dll"}.get(
+        sys.platform, "libdarkelf_qt_bridge.so"
+    )
         local = Path(__file__).resolve().parent / "_native" / filename
         if not local.is_file():
             from darkelf_qt import library_path
