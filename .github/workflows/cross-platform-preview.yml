@@ -264,6 +264,27 @@ jobs:
             "$PY" -X faulthandler -u smoke-webengine-runtime.py
           fi
 
+      - name: Test complete installed Darkelf browser
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+
+          cp native-build/smoke-browser-runtime.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$PY" -X faulthandler -u smoke-browser-runtime.py
+          else
+            "$PY" -X faulthandler -u smoke-browser-runtime.py
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

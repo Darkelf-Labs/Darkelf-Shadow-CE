@@ -1,0 +1,152 @@
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+from shadow.cli import main, initialize_chromium_flags
+
+initialize_chromium_flags()
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QTabWidget
+from PySide6.QtWebEngineCore import QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"""<!DOCTYPE html>
+        <html>
+        <head><title>Darkelf Full Runtime</title></head>
+        <body><h1 id="result">Darkelf 7.5.8</h1></body>
+        </html>"""
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+Thread(target=server.serve_forever, daemon=True).start()
+
+url = f"http://127.0.0.1:{server.server_port}/"
+
+original_exec = QApplication.exec
+
+state = {
+    "passed": False,
+    "error": None,
+    "checking": False,
+}
+
+
+def tested_exec(*args):
+    app = QApplication.instance()
+
+    def fail(message):
+        state["error"] = message
+        print("FAIL:", message, flush=True)
+        app.exit(1)
+
+    def inspect():
+        if state["checking"]:
+            return
+
+        try:
+            browser = app._browser
+            profile = app._profile
+
+            assert browser.isVisible()
+            assert profile.isOffTheRecord()
+            assert not profile.storageName()
+
+            assert (
+                profile.httpCacheType()
+                == QWebEngineProfile.MemoryHttpCache
+            )
+
+            assert (
+                profile.persistentCookiesPolicy()
+                == QWebEngineProfile.NoPersistentCookies
+            )
+
+            assert app._interceptor is not None
+
+            views = browser.findChildren(QWebEngineView)
+
+            assert views, "No browser WebEngine view found"
+
+            matching = [
+                view for view in views
+                if view.url().toString() == url
+                and view.title() == "Darkelf Full Runtime"
+            ]
+
+            if not matching:
+                return
+
+            state["checking"] = True
+
+            print("PASS: Actual Darkelf browser window")
+            print("PASS: Production private profile")
+            print("PASS: Production request interceptor")
+            print("PASS: Browser navigation")
+
+            tabs = browser.findChildren(QTabWidget)
+
+            print("Tab widgets detected:", len(tabs))
+
+            def verify_js(value):
+                try:
+                    assert value == "Darkelf 7.5.8"
+
+                    print("PASS: Actual browser DOM and JavaScript")
+
+                    state["passed"] = True
+                    timer.stop()
+
+                    browser.close()
+
+                    QTimer.singleShot(500, app.quit)
+
+                except Exception as exc:
+                    fail(str(exc))
+
+            matching[0].page().runJavaScript(
+                "document.getElementById('result').textContent",
+                verify_js,
+            )
+
+        except Exception as exc:
+            fail(repr(exc))
+
+    timer = QTimer()
+    timer.timeout.connect(inspect)
+    timer.start(250)
+
+    QTimer.singleShot(
+        60000,
+        lambda: fail("Browser runtime test timed out")
+        if not state["passed"] else None,
+    )
+
+    return original_exec()
+
+
+QApplication.exec = staticmethod(tested_exec)
+
+sys.argv = [sys.argv[0], url]
+
+try:
+    result = main()
+
+    assert result == 0, f"Browser exit code: {result}"
+    assert state["passed"], state["error"]
+
+    print("PASS: Complete application startup and shutdown")
+
+finally:
+    QApplication.exec = original_exec
+    server.shutdown()
+    server.server_close()
