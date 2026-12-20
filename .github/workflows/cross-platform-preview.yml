@@ -19,7 +19,7 @@ jobs:
           - runner: windows-latest
             arch: x64
             qtarch: win64_msvc2022_64
-            host: windows_x86_64
+            host: windows
           - runner: ubuntu-24.04
             arch: x64
             qtarch: linux_gcc_64
@@ -40,6 +40,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0 libnss3 libasound2t64 libgl-dev libglx-dev libopengl-dev libegl-dev
       - name: Install tools and runtime
         run: python -m pip install build twine pipx aqtinstall PySide6==6.12.1 darkelf-native==6.0.1
+      - name: Diagnose Windows Qt SDK availability
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -m aqt list-qt windows desktop
+          python -m aqt list-qt windows desktop --arch 6.12.1
+
       - name: Install Qt SDK
         shell: bash
         run: python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.1 '${{ matrix.qtarch }}' -O "$RUNNER_TEMP/qt"
@@ -58,6 +65,12 @@ jobs:
           python -m build --wheel --outdir "$PWD/dist" .
           python -m twine check dist/*.whl
           python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-7.5.8-py3-none-any.whl"))'
+      - name: Configure private pipx environment
+        shell: bash
+        run: |
+          echo "PIPX_HOME=$RUNNER_TEMP/pipx-home" >> "$GITHUB_ENV"
+          echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx-bin" >> "$GITHUB_ENV"
+
       - name: Install candidate using pipx
         shell: bash
         run: |
