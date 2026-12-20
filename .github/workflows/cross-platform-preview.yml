@@ -94,6 +94,59 @@ jobs:
           echo "===== REQUIRED GLIBC AND C++ VERSIONS ====="
           objdump -T "$BRIDGE" | grep -E 'GLIBC_|GLIBCXX_|CXXABI_' || true
 
+      - name: Prepare Linux distribution wheel
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y patchelf
+
+          ARCH=$(uname -m)
+
+          case "$ARCH" in
+            x86_64)
+              PLATFORM=manylinux_2_38_x86_64
+              ;;
+            aarch64)
+              PLATFORM=manylinux_2_39_aarch64
+              ;;
+            *)
+              exit 1
+              ;;
+          esac
+
+          mkdir -p repaired
+
+          python -m auditwheel repair             --plat "$PLATFORM"             --exclude libQt6Core.so.6             --exclude libQt6Gui.so.6             --exclude libQt6Widgets.so.6             --exclude libQt6Svg.so.6             --wheel-dir repaired             dist/darkelf_qt-*.whl
+
+          python -m twine check repaired/*.whl
+
+          python - <<'CHECK'
+          from pathlib import Path
+          import zipfile
+
+          wheels = list(Path("repaired").glob("*.whl"))
+          assert len(wheels) == 1
+
+          with zipfile.ZipFile(wheels[0]) as z:
+              binaries = [
+                  n for n in z.namelist()
+                  if ".so" in Path(n).name
+              ]
+              print("Native libraries:", binaries)
+              assert not any(
+                  Path(n).name.startswith("libQt6")
+                  for n in binaries
+              ), "Duplicate Qt runtime detected"
+
+          print("PASS: No duplicate Qt libraries")
+          CHECK
+
+          mkdir -p original-linux-wheels
+          mv dist/darkelf_qt-*.whl original-linux-wheels/
+          cp repaired/*.whl dist/
+
+          ls -lh dist/
+
       - name: Configure private pipx environment
         shell: bash
         run: |
