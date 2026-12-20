@@ -65,7 +65,10 @@ configs = list(DEST.rglob("Qt6Config.cmake"))
 if len(configs) != 1:
     raise RuntimeError(f"Unexpected Qt SDK layout: {configs}")
 
-sdk = configs[0].parent.parent.parent
+sdk = configs[0].parents[3]
+
+print(f"Qt6Config.cmake: {configs[0]}")
+print(f"Resolved SDK root: {sdk}")
 
 for component in ("Core", "Gui", "Widgets", "Svg"):
     config = (
