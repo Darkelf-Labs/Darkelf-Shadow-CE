@@ -69,7 +69,7 @@ jobs:
 
           if [[ "$RUNNER_OS" == macOS ]]; then
             python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_qt-*-macosx_15_0_arm64.whl")), "Incorrect macOS wheel tag"'
-            lipo -verify_arch arm64 darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.dylib
+            lipo darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.dylib -verify_arch arm64
             test "$(lipo -archs darkelf-qt/darkelf_qt/libdarkelf_qt_bridge.dylib)" = arm64
           fi
           python -m build --wheel --outdir "$PWD/dist" .
