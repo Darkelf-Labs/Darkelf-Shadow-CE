@@ -166,7 +166,7 @@ jobs:
           COUNT=0
 
           for TEST in native-build/smoke-*.py; do
-            if [[ "$(basename "$TEST")" == "smoke-native.py" || "$(basename "$TEST")" == "smoke-installed.py" ]]; then
+            if [[ "$(basename "$TEST")" == "smoke-native.py" || "$(basename "$TEST")" == "smoke-installed.py" || "$(basename "$TEST")" == "smoke-webengine-runtime.py" || "$(basename "$TEST")" == "smoke-browser-runtime.py" ]]; then
               continue
             fi
 

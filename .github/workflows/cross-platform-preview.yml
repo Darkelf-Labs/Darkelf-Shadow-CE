@@ -2,7 +2,7 @@ name: Cross-platform preview (no publication)
 on:
   workflow_dispatch:
   push:
-    branches: [preview/7.5.8]
+    branches: [main, preview/7.5.8]
   pull_request:
 permissions:
   contents: read
