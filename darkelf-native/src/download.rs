@@ -90,7 +90,7 @@ pub fn download_filter_list(py: Python<'_>, url: String, cap: usize) -> PyResult
 #[pyfunction]
 pub fn subscription_cache_name(url: &str) -> String {
     use sha2::{Digest, Sha256};
-    let digest = format!("{:x}", Sha256::digest(url.as_bytes()));
+    let digest = crate::digest_hex::lower_hex(&Sha256::digest(url.as_bytes()));
     format!("{}.txt", &digest[..16])
 }
 
