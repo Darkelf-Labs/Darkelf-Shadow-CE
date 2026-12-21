@@ -10,22 +10,28 @@ app = QApplication([])
 
 
 def run():
-    assert _bridge() is not None
+    if not (_bridge() is not None):
+        raise AssertionError()
     menu = NativeMenu()
     action = menu.addAction(QIcon(), "Back")
     other = menu.addAction("Forward")
     calls = []
     action.triggered.connect(lambda: calls.append("Back"))
     action.trigger()
-    assert calls == ["Back"] and action.parent() == menu
-    assert menu.actions() == [action, other]
+    if not (calls == ["Back"] and action.parent() == menu):
+        raise AssertionError()
+    if not (menu.actions() == [action, other]):
+        raise AssertionError()
     button = QToolButton()
-    assert align_toolbar_menu(menu, button) is True
+    if align_toolbar_menu(menu, button) is not True:
+        raise AssertionError()
     result = [a.text() for a in menu.actions()]
     menu.clear()
-    assert not menu.actions()
+    if not (not menu.actions()):
+        raise AssertionError()
     return result
 
 
-assert run() == ["Back", "Forward"]
+if not (run() == ["Back", "Forward"]):
+    raise AssertionError()
 print("Mandatory native menu actions passed")

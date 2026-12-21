@@ -61,28 +61,30 @@ def tested_exec(*args):
             browser = app._browser
             profile = app._profile
 
-            assert browser.isVisible()
-            assert profile.isOffTheRecord()
-            assert not profile.storageName()
+            if not (browser.isVisible()):
+                raise AssertionError()
+            if not (profile.isOffTheRecord()):
+                raise AssertionError()
+            if not (not profile.storageName()):
+                raise AssertionError()
 
-            assert (
-                profile.httpCacheType()
-                == QWebEngineProfile.MemoryHttpCache
-            )
+            if not (profile.httpCacheType() == QWebEngineProfile.MemoryHttpCache):
+                raise AssertionError()
 
-            assert (
-                profile.persistentCookiesPolicy()
-                == QWebEngineProfile.NoPersistentCookies
-            )
+            if not (profile.persistentCookiesPolicy() == QWebEngineProfile.NoPersistentCookies):
+                raise AssertionError()
 
-            assert app._interceptor is not None
+            if not (app._interceptor is not None):
+                raise AssertionError()
 
             views = browser.findChildren(QWebEngineView)
 
-            assert views, "No browser WebEngine view found"
+            if not (views):
+                raise AssertionError("No browser WebEngine view found")
 
             matching = [
-                view for view in views
+                view
+                for view in views
                 if (
                     view.url().scheme() == "http"
                     and view.url().host() == "127.0.0.1"
@@ -93,10 +95,7 @@ def tested_exec(*args):
             ]
 
             if not matching:
-                observed = [
-                    (view.url().toString(), view.title())
-                    for view in views
-                ]
+                observed = [(view.url().toString(), view.title()) for view in views]
 
                 if state.get("observed") != observed:
                     state["observed"] = observed
@@ -117,7 +116,8 @@ def tested_exec(*args):
 
             def verify_js(value):
                 try:
-                    assert value == "Darkelf 7.5.8"
+                    if not (value == "Darkelf 7.5.8"):
+                        raise AssertionError()
 
                     print("PASS: Actual browser DOM and JavaScript")
 
@@ -145,8 +145,7 @@ def tested_exec(*args):
 
     QTimer.singleShot(
         60000,
-        lambda: fail("Browser runtime test timed out")
-        if not state["passed"] else None,
+        lambda: fail("Browser runtime test timed out") if not state["passed"] else None,
     )
 
     app.aboutToQuit.connect(timer.stop)
@@ -164,8 +163,10 @@ sys.argv = [sys.argv[0], url]
 try:
     result = main()
 
-    assert result == 0, f"Browser exit code: {result}"
-    assert state["passed"], state["error"]
+    if not (result == 0):
+        raise AssertionError(f"Browser exit code: {result}")
+    if not (state["passed"]):
+        raise AssertionError(state["error"])
 
     print("PASS: Complete application startup and shutdown")
 

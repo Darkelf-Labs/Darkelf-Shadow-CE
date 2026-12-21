@@ -16,14 +16,19 @@ def run():
         tb.addAction(action)
     bookmark = QToolButton()
     tb.addWidget(bookmark)
-    assert configure_toolbar_buttons(tb, bookmark, actions) is True
-    assert not tb.isMovable() and tb.iconSize().width() == 24
+    if configure_toolbar_buttons(tb, bookmark, actions) is not True:
+        raise AssertionError()
+    if not (not tb.isMovable() and tb.iconSize().width() == 24):
+        raise AssertionError()
     buttons = [tb.widgetForAction(a) for a in actions]
-    assert all(b.autoRaise() for b in buttons)
+    if not (all((b.autoRaise() for b in buttons))):
+        raise AssertionError()
     return ["".join(b.styleSheet().split()) for b in [bookmark, *buttons]]
 
 
 styles = run()
-assert len(set(styles)) == 1
-assert all("border-radius:10px" in style and "rgba(255,255,255,.08)" in style for style in styles)
+if not (len(set(styles)) == 1):
+    raise AssertionError()
+if not (all(("border-radius:10px" in style and "rgba(255,255,255,.08)" in style for style in styles))):
+    raise AssertionError()
 print("Mandatory native toolbar styling passed")

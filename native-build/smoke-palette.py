@@ -8,9 +8,12 @@ from shadow.native_qt import populate_color_palette, draw_local_icon, apply_acce
 app = QApplication([])
 menu = QMenu()
 buttons = populate_color_palette(menu)
-assert len(buttons) == 24 and buttons[0][1] == "#34C759"
-assert not draw_local_icon("#ffffff", 24, 0).isNull()
-assert not draw_local_icon("#ffffff", 24, 1).isNull()
+if not (len(buttons) == 24 and buttons[0][1] == "#34C759"):
+    raise AssertionError()
+if not (not draw_local_icon("#ffffff", 24, 0).isNull()):
+    raise AssertionError()
+if not (not draw_local_icon("#ffffff", 24, 1).isNull()):
+    raise AssertionError()
 apply_accent_palette("#A855F7")
 position_shield_menu(menu)
 print("Native palette and local icon smoke passed")

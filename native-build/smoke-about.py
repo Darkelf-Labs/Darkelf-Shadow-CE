@@ -28,26 +28,36 @@ bar.addMenu("Test")
 browser.show()
 app.processEvents()
 menu = ApplicationMenu(browser)
-assert menu.install(), "AppKit application menu unavailable"
+if not (menu.install()):
+    raise AssertionError("AppKit application menu unavailable")
 if sys.platform == "darwin":
-    assert _fn("darkelf_appmenu_count", [])() == 11
+    if not (_fn("darkelf_appmenu_count", [])() == 11):
+        raise AssertionError()
 menu.show_about()
 app.processEvents()
 dialog = browser.findChild(QWidget, "shadowAbout")
-assert dialog is not None and dialog.isVisible()
+if not (dialog is not None and dialog.isVisible()):
+    raise AssertionError()
 browser.accent_color = "#22c55e"
 menu.refresh()
-assert dialog.property("darkelfPanelAccent") == "#22c55e"
-assert "#22c55e" in dialog.findChild(QWidget, "shadowAboutBody").styleSheet()
+if not (dialog.property("darkelfPanelAccent") == "#22c55e"):
+    raise AssertionError()
+if "#22c55e" not in dialog.findChild(QWidget, "shadowAboutBody").styleSheet():
+    raise AssertionError()
 from PySide6.QtCore import Qt  # noqa: E402
-assert dialog.windowFlags() & Qt.WindowType.FramelessWindowHint
+
+if not (dialog.windowFlags() & Qt.WindowType.FramelessWindowHint):
+    raise AssertionError()
 settings = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Settings")
 settings.click()
 app.processEvents()
-assert browser.settings_opened
+if not (browser.settings_opened):
+    raise AssertionError()
 menu.dispatch(5)
-assert browser.last_url.endswith("Darkelf-Shadow-CE")
+if not (browser.last_url.endswith("Darkelf-Shadow-CE")):
+    raise AssertionError()
 menu.close()
 if sys.platform == "darwin":
-    assert _fn("darkelf_appmenu_count", [])() == 0
+    if not (_fn("darkelf_appmenu_count", [])() == 0):
+        raise AssertionError()
 print("Native application menu, About panel, accent and Settings smoke passed")

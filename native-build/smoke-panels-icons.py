@@ -11,13 +11,19 @@ browser.accent_color = "#A855F7"
 browser.resize(900, 700)
 panel = ShadowFloatingPanel(browser, "Smoke", 820, 700)
 panel.body.addWidget(QLabel("Panel body"))
-assert panel.header.objectName() == "DarkelfFloatingHeader"
-assert panel.body.count() == 1
-assert not render_native_icon("source", "#80A855F7", 18).isNull()
-assert not render_native_icon("dot", "#A855F7", 24).isNull()
+if not (panel.header.objectName() == "DarkelfFloatingHeader"):
+    raise AssertionError()
+if not (panel.body.count() == 1):
+    raise AssertionError()
+if not (not render_native_icon("source", "#80A855F7", 18).isNull()):
+    raise AssertionError()
+if not (not render_native_icon("dot", "#A855F7", 24).isNull()):
+    raise AssertionError()
 panel.show_panel()
 app.processEvents()
-assert panel.isVisible()
+if not (panel.isVisible()):
+    raise AssertionError()
 panel.header.findChild(QPushButton).click()
-assert not panel.isVisible()
+if not (not panel.isVisible()):
+    raise AssertionError()
 print("Native panel and icon smoke passed")

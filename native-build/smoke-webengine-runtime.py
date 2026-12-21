@@ -33,12 +33,15 @@ url = QUrl(f"http://127.0.0.1:{server.server_port}/")
 app = QApplication([])
 app.setQuitOnLastWindowClosed(False)
 
-assert _bridge(), "Native bridge unavailable"
+if not (_bridge()):
+    raise AssertionError("Native bridge unavailable")
 
 profile = create_browser_profile(app)
 
-assert profile.isOffTheRecord()
-assert not profile.storageName()
+if not (profile.isOffTheRecord()):
+    raise AssertionError()
+if not (not profile.storageName()):
+    raise AssertionError()
 
 print("PASS: Strict unnamed off-the-record profile")
 
@@ -64,7 +67,8 @@ def wait_for(register, trigger, timeout=30000):
 
     timer.stop()
 
-    assert result, "WebEngine operation timed out"
+    if not (result):
+        raise AssertionError("WebEngine operation timed out")
 
     return result[0]
 
@@ -86,10 +90,7 @@ def load(page):
 def js(page, source):
     callbacks = []
 
-    return wait_for(
-        callbacks.append,
-        lambda: page.runJavaScript(source, callbacks[0])
-    )
+    return wait_for(callbacks.append, lambda: page.runJavaScript(source, callbacks[0]))
 
 
 view = QWebEngineView()
@@ -98,34 +99,38 @@ view.setPage(page)
 view.resize(800, 600)
 view.show()
 
-assert load(page), "Local webpage failed to load"
+if not (load(page)):
+    raise AssertionError("Local webpage failed to load")
 
-assert page.title() == "Darkelf Runtime Test"
+if not (page.title() == "Darkelf Runtime Test"):
+    raise AssertionError()
 
 print("PASS: Chromium navigation and page loading")
 
-assert js(page, "document.getElementById('result').textContent") \
-    == "Darkelf 7.5.8"
+if not (js(page, "document.getElementById('result').textContent") == "Darkelf 7.5.8"):
+    raise AssertionError()
 
-assert js(page, "21 * 2") == 42
+if not (js(page, "21 * 2") == 42):
+    raise AssertionError()
 
 print("PASS: DOM rendering and JavaScript execution")
 
-assert js(
-    page,
-    "document.cookie='darkelf_test=1; path=/'; document.cookie"
-) == "darkelf_test=1"
+if not (js(page, "document.cookie='darkelf_test=1; path=/'; document.cookie") == "darkelf_test=1"):
+    raise AssertionError()
 
 print("PASS: Session cookie functionality")
 
 second_profile = create_browser_profile(app)
 
-assert second_profile.isOffTheRecord()
+if not (second_profile.isOffTheRecord()):
+    raise AssertionError()
 
 second_page = QWebEnginePage(second_profile)
 
-assert load(second_page)
-assert js(second_page, "document.cookie") == ""
+if not (load(second_page)):
+    raise AssertionError()
+if not (js(second_page, "document.cookie") == ""):
+    raise AssertionError()
 
 print("PASS: Independent private profile cookie isolation")
 

@@ -9,19 +9,25 @@ from shadow.native_qt import window_resize_edges, position_link_preview, select_
 app = QApplication([])
 w = QMainWindow()
 w.resize(800, 600)
-assert window_resize_edges(w, QPoint(0, 0)) == (Qt.LeftEdge | Qt.TopEdge)
-assert window_resize_edges(w, QPoint(799, 599)) == (Qt.RightEdge | Qt.BottomEdge)
-assert not window_resize_edges(w, QPoint(400, 300))
+if not (window_resize_edges(w, QPoint(0, 0)) == Qt.LeftEdge | Qt.TopEdge):
+    raise AssertionError()
+if not (window_resize_edges(w, QPoint(799, 599)) == Qt.RightEdge | Qt.BottomEdge):
+    raise AssertionError()
+if not (not window_resize_edges(w, QPoint(400, 300))):
+    raise AssertionError()
 v = QWidget()
 v.resize(400, 200)
 preview_label = QLabel(v)
 position_link_preview(preview_label, v, "https://example.org/" + "x" * 500)
-assert not preview_label.isHidden() and preview_label.width() <= 384 and preview_label.geometry().bottom() == 199
+if not (not preview_label.isHidden() and preview_label.width() <= 384 and (preview_label.geometry().bottom() == 199)):
+    raise AssertionError()
 position_link_preview(preview_label, v, "")
-assert preview_label.isHidden()
+if not (preview_label.isHidden()):
+    raise AssertionError()
 t = QTabWidget()
 t.addTab(QWidget(), "A")
 t.addTab(QWidget(), "B")
 select_tab(t, 1)
-assert t.currentIndex() == 1
+if not (t.currentIndex() == 1):
+    raise AssertionError()
 print("Native functional UI checks passed")

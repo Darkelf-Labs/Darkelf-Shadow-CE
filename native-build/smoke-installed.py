@@ -4,13 +4,18 @@ from shadow.native_qt import _bridge
 from shadow.cli import _is_native_darkelf_app, create_browser_profile
 
 app = QApplication([])
-assert not _is_native_darkelf_app()
-assert _bridge()
+if not (not _is_native_darkelf_app()):
+    raise AssertionError()
+if not (_bridge()):
+    raise AssertionError()
 
 profile = create_browser_profile(app)
 
-assert profile.isOffTheRecord()
-assert profile.httpCacheType() == QWebEngineProfile.MemoryHttpCache
-assert profile.persistentCookiesPolicy() == QWebEngineProfile.NoPersistentCookies
+if not (profile.isOffTheRecord()):
+    raise AssertionError()
+if not (profile.httpCacheType() == QWebEngineProfile.MemoryHttpCache):
+    raise AssertionError()
+if not (profile.persistentCookiesPolicy() == QWebEngineProfile.NoPersistentCookies):
+    raise AssertionError()
 
 print("PASS: Installed bridge and browser profile configuration")

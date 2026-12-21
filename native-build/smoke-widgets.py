@@ -7,24 +7,31 @@ from shadow import native_qt as n
 
 app = QApplication([])
 w = QMainWindow()
-assert n.configure_window(w) and w.minimumWidth() == 650
+if not (n.configure_window(w) and w.minimumWidth() == 650):
+    raise AssertionError()
 h = QWidget()
 n.section_header(h, "Title", "Subtitle")
-assert h.layout().count() == 2
+if not (h.layout().count() == 2):
+    raise AssertionError()
 r = QFrame()
 button = QPushButton()
 desc = n.settings_row(r, "Title", "Description", button)
-assert desc.text() == "Description" and desc.wordWrap() and button.parentWidget() == r
+if not (desc.text() == "Description" and desc.wordWrap() and (button.parentWidget() == r)):
+    raise AssertionError()
 b = QPushButton()
 n.accent_button(b, "#123456")
-assert b.width() == 36 and "#123456" in b.styleSheet()
+if not (b.width() == 36 and "#123456" in b.styleSheet()):
+    raise AssertionError()
 f = QFrame()
 dot = QLabel(f)
 n.badge_color(f, dot, "#123456")
-assert "#123456" in dot.styleSheet()
+if "#123456" not in dot.styleSheet():
+    raise AssertionError()
 
 f = QFrame()
 label = n.chip(f, "Version", "#123456")
-assert label.text() == "Version"
+if not (label.text() == "Version"):
+    raise AssertionError()
 n.chip_color(f, label, "#abcdef")
-assert "#abcdef" in label.styleSheet()
+if "#abcdef" not in label.styleSheet():
+    raise AssertionError()

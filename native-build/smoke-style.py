@@ -13,53 +13,209 @@ for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_0(widget, c, c)
-    assert (
+    if not (
         widget.styleSheet()
-        == f"\n        QLineEdit {{\n            background: #10131a;\n            color: #eafaf0;\n\n            border: 1px solid #252b36;\n            border-radius: 12px;\n\n            padding: 8px 12px;\n\n            selection-background-color: {c};\n            selection-color: #0a0b10;\n        }}\n\n        QLineEdit:focus {{\n            border: 1px solid {c};\n        }}\n        "  # noqa: E501
-    )
+        == (
+            f"\n"
+            f"        QLineEdit {{\n"
+            f"            background: #10131a;\n"
+            f"            color: #eafaf0;\n"
+            f"\n"
+            f"            border: 1px solid #252b36;\n"
+            f"            border-radius: 12px;\n"
+            f"\n"
+            f"            padding: 8px 12px;\n"
+            f"\n"
+            f"            selection-background-color: {c};\n"
+            f"            selection-color: #0a0b10;\n"
+            f"        }}\n"
+            f"\n"
+            f"        QLineEdit:focus {{\n"
+            f"            border: 1px solid {c};\n"
+            f"        }}\n"
+            f"        "
+        )
+    ):
+        raise AssertionError()
 widget = QToolButton()
 for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_1(widget, self.accent_color)
-    assert (
+    if not (
         widget.styleSheet()
-        == f"\n        QToolButton {{\n            background: transparent;\n            color: white;\n            border: none;\n\n            font-size: 28px;\n            font-weight: 900;\n\n            padding: 0px;\n            margin: 0px;\n        }}\n\n        QToolButton:hover {{\n            color: {self.accent_color};\n        }}\n        "  # noqa: E501
-    )
+        == (
+            f"\n"
+            f"        QToolButton {{\n"
+            f"            background: transparent;\n"
+            f"            color: white;\n"
+            f"            border: none;\n"
+            f"\n"
+            f"            font-size: 28px;\n"
+            f"            font-weight: 900;\n"
+            f"\n"
+            f"            padding: 0px;\n"
+            f"            margin: 0px;\n"
+            f"        }}\n"
+            f"\n"
+            f"        QToolButton:hover {{\n"
+            f"            color: {self.accent_color};\n"
+            f"        }}\n"
+            f"        "
+        )
+    ):
+        raise AssertionError()
 widget = QToolButton()
 for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_2(widget, c)
-    assert (
+    if not (
         widget.styleSheet()
-        == f"\n        QToolButton {{\n            background: transparent;\n            color: {c};\n            border: none;\n            font-size: 16px;\n        }}\n\n        QToolButton:hover {{\n            color: white;\n        }}\n        "  # noqa: E501
-    )
+        == (
+            f"\n"
+            f"        QToolButton {{\n"
+            f"            background: transparent;\n"
+            f"            color: {c};\n"
+            f"            border: none;\n"
+            f"            font-size: 16px;\n"
+            f"        }}\n"
+            f"\n"
+            f"        QToolButton:hover {{\n"
+            f"            color: white;\n"
+            f"        }}\n"
+            f"        "
+        )
+    ):
+        raise AssertionError()
 widget = app
 for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_3(widget)
-    assert (
+    if not (
         widget.styleSheet()
-        == "\n            QMainWindow {\n                background-color: #0b0f14;\n            }\n\n            QWidget {\n                background-color: #0b0f14;\n                color: white;\n            }\n\n            QLineEdit {\n                background-color: #111;\n                color: white;\n                border: 1px solid #444;\n                border-radius: 6px;\n                padding: 4px;\n            }\n\n            QToolBar {\n                background-color: #0b0f14;\n                border-bottom: 1px solid #222;\n            }\n\n            QPushButton {\n                background-color: #111;\n                color: white;\n                border: 1px solid #444;\n                border-radius: 4px;\n            }\n\n            QMenu {\n                background-color: #0b0f14;\n                border: 1px solid #222;\n                padding: 4px;\n            }\n\n            QMenu::item {\n                color: #eafaf0;\n                padding: 6px 18px;\n            }\n\n            QMenu::separator {\n                height: 1px;\n                background: #222;\n                margin: 4px 6px;\n            }\n        "  # noqa: E501
-    )
+        == (
+            "\n"
+            "            QMainWindow {\n"
+            "                background-color: #0b0f14;\n"
+            "            }\n"
+            "\n"
+            "            QWidget {\n"
+            "                background-color: #0b0f14;\n"
+            "                color: white;\n"
+            "            }\n"
+            "\n"
+            "            QLineEdit {\n"
+            "                background-color: #111;\n"
+            "                color: white;\n"
+            "                border: 1px solid #444;\n"
+            "                border-radius: 6px;\n"
+            "                padding: 4px;\n"
+            "            }\n"
+            "\n"
+            "            QToolBar {\n"
+            "                background-color: #0b0f14;\n"
+            "                border-bottom: 1px solid #222;\n"
+            "            }\n"
+            "\n"
+            "            QPushButton {\n"
+            "                background-color: #111;\n"
+            "                color: white;\n"
+            "                border: 1px solid #444;\n"
+            "                border-radius: 4px;\n"
+            "            }\n"
+            "\n"
+            "            QMenu {\n"
+            "                background-color: #0b0f14;\n"
+            "                border: 1px solid #222;\n"
+            "                padding: 4px;\n"
+            "            }\n"
+            "\n"
+            "            QMenu::item {\n"
+            "                color: #eafaf0;\n"
+            "                padding: 6px 18px;\n"
+            "            }\n"
+            "\n"
+            "            QMenu::separator {\n"
+            "                height: 1px;\n"
+            "                background: #222;\n"
+            "                margin: 4px 6px;\n"
+            "            }\n"
+            "        "
+        )
+    ):
+        raise AssertionError()
 widget = QToolButton()
 for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_4(widget, c)
-    assert (
+    if not (
         widget.styleSheet()
-        == f"\n            QToolButton {{\n                background: transparent;\n                color: white;\n                border: none;\n\n                font-size: 28px;\n                font-weight: 900;\n            }}\n\n            QToolButton:hover {{\n                color: {c};\n            }}\n            "  # noqa: E501
-    )
+        == (
+            f"\n"
+            f"            QToolButton {{\n"
+            f"                background: transparent;\n"
+            f"                color: white;\n"
+            f"                border: none;\n"
+            f"\n"
+            f"                font-size: 28px;\n"
+            f"                font-weight: 900;\n"
+            f"            }}\n"
+            f"\n"
+            f"            QToolButton:hover {{\n"
+            f"                color: {c};\n"
+            f"            }}\n"
+            f"            "
+        )
+    ):
+        raise AssertionError()
 widget = QMenu()
 for c in ("#a855f7", "#123456"):
     color = QColor(c)
     self = SimpleNamespace(accent_color=c)
     native_style.style_5(widget, c, color.red(), color.green(), color.blue(), c)
-    assert (
+    if not (
         widget.styleSheet()
-        == f"\n            QMenu {{\n                background: rgba(11,15,20,248);\n                border: 1px solid {c};\n                border-radius: 14px;\n                padding: 8px;\n            }}\n\n            QMenu::item {{\n                color: white;\n                font-size: 14px;\n                padding: 11px 30px 11px 15px;\n                margin: 2px;\n                border-radius: 10px;\n            }}\n\n            QMenu::item:selected {{\n                background: rgba({color.red()},{color.green()},{color.blue()},0.20);\n                border: 1px solid {c};\n                color: white;\n            }}\n\n            QMenu#darkelfToolbarMenu::right-arrow {{\n                image: none;\n                width: 1px;\n                height: 1px;\n                background: transparent;\n                border: none;\n            }}\n\n            QMenu::separator {{\n                height:1px;\n                background:#222;\n                margin:6px 8px;\n            }}\n            "  # noqa: E501
-    )
+        == (
+            f"\n"
+            f"            QMenu {{\n"
+            f"                background: rgba(11,15,20,248);\n"
+            f"                border: 1px solid {c};\n"
+            f"                border-radius: 14px;\n"
+            f"                padding: 8px;\n"
+            f"            }}\n"
+            f"\n"
+            f"            QMenu::item {{\n"
+            f"                color: white;\n"
+            f"                font-size: 14px;\n"
+            f"                padding: 11px 30px 11px 15px;\n"
+            f"                margin: 2px;\n"
+            f"                border-radius: 10px;\n"
+            f"            }}\n"
+            f"\n"
+            f"            QMenu::item:selected {{\n"
+            f"                background: rgba({color.red()},{color.green()},{color.blue()},0.20);\n"
+            f"                border: 1px solid {c};\n"
+            f"                color: white;\n"
+            f"            }}\n"
+            f"\n"
+            f"            QMenu#darkelfToolbarMenu::right-arrow {{\n"
+            f"                image: none;\n"
+            f"                width: 1px;\n"
+            f"                height: 1px;\n"
+            f"                background: transparent;\n"
+            f"                border: none;\n"
+            f"            }}\n"
+            f"\n"
+            f"            QMenu::separator {{\n"
+            f"                height:1px;\n"
+            f"                background:#222;\n"
+            f"                margin:6px 8px;\n"
+            f"            }}\n"
+            f"            "
+        )
+    ):
+        raise AssertionError()
 print("Native stylesheet equivalence passed")
