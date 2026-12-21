@@ -29,8 +29,8 @@ jobs:
 
       - name: Install validation tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install ruff build twine bandit
+          python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/lint-${{ runner.os }}-${{ runner.arch }}.txt"
 
       - name: Validate package versions
         env:
@@ -146,8 +146,8 @@ jobs:
 
       - name: Install native build tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "maturin>=1.9,<2.0" twine
+          python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/native-build-${{ runner.os }}-${{ runner.arch }}.txt"
 
       - name: Validate Rust source
         working-directory: darkelf-native
@@ -282,7 +282,7 @@ jobs:
 
       - name: Validate release wheel
         run: |
-          python -m pip install twine
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/publish-${{ runner.os }}-${{ runner.arch }}.txt"
           python -m twine check dist/*.whl
           python - <<'CHECK'
           from pathlib import Path
@@ -359,7 +359,7 @@ jobs:
 
       - name: Validate Qt wheels
         run: |
-          python -m pip install twine
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/publish-${{ runner.os }}-${{ runner.arch }}.txt"
           python -m twine check dist/*.whl
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
 

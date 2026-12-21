@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Install Bandit
-        run: python -m pip install "bandit==1.9.4" "bandit-sarif-formatter==1.1.1"
+        run: python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/bandit-${{ runner.os }}-${{ runner.arch }}.txt"
       - name: Bandit Scan
         run: |
           python -m bandit -r shadow darkelf-native main.py --exclude darkelf-native/target,darkelf-native/wheelhouse -f sarif -o results.sarif
