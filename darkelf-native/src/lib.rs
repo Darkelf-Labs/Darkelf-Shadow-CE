@@ -36,6 +36,7 @@ mod canvas_policy;
 mod compatibility;
 mod cosmetic;
 mod darkelf_pq;
+mod digest_hex;
 mod domains;
 mod download;
 mod engine;

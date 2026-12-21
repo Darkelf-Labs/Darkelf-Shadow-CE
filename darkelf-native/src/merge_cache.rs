@@ -2,7 +2,7 @@ use pyo3::prelude::*;
 use sha2::{Digest, Sha256};
 
 fn hash(text: &str) -> String {
-    format!("{:x}", Sha256::digest(text.as_bytes()))
+    crate::digest_hex::lower_hex(&Sha256::digest(text.as_bytes()))
 }
 
 #[pyfunction]
@@ -17,7 +17,10 @@ pub fn load_merged_cache(
         digest.update((value.len() as u64).to_be_bytes());
         digest.update(value.as_bytes());
     }
-    let source = format!("! Darkelf source SHA256: {:x}", digest.finalize());
+    let source = format!(
+        "! Darkelf source SHA256: {}",
+        crate::digest_hex::lower_hex(&digest.finalize())
+    );
     if let Ok(raw) = std::fs::read_to_string(path) {
         let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
         let mut parts = normalized.splitn(3, '\n');
