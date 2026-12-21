@@ -269,3 +269,6 @@ No independent security certification or new performance
 benchmark is claimed for this release.
 
 Copyright © 2026 Darkelf Labs and contributors.
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Darkelf-Labs/Darkelf-Shadow-CE/badge)](https://scorecard.dev/viewer/?uri=github.com/Darkelf-Labs/Darkelf-Shadow-CE)
+
