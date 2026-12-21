@@ -10,7 +10,7 @@ name = "darkelf_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-sha2 = "0.10"
+sha2 = "0.11"
 sha3 = "0.10"
 hmac = "0.12"
 pyo3 = "0.29"
