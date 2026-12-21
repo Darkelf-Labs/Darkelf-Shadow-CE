@@ -1,10 +1,39 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def validate_https(url):
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+    ):
+        raise RuntimeError("Unsafe Qt download URL")
+
+
+class HTTPSOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_https(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+opener = urllib.request.build_opener(HTTPSOnlyRedirect())
+
+
+def open_https(url):
+    validate_https(url)
+    return opener.open(url, timeout=60)
+
 
 BASE = (
     "https://download.qt.io/online/qtsdkrepository/"
@@ -25,19 +54,14 @@ if not SEVENZIP.is_file():
 
 with tempfile.TemporaryDirectory() as temp:
     for module in ("qtbase", "qtsvg"):
-        archive = (
-            f"{VERSION}{module}-Windows-Windows_11_24H2-"
-            "MSVC2022-Windows-Windows_11_24H2-X86_64.7z"
-        )
+        archive = f"{VERSION}{module}-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z"
 
         url = BASE + archive
         local = Path(temp) / archive
 
         print(f"Downloading {module}", flush=True)
 
-        with urllib.request.urlopen(
-            url + ".sha256", timeout=60
-        ) as response:
+        with open_https(url + ".sha256") as response:
             checksum = response.read().decode().strip()
 
         expected = checksum.split()[0].lower()
@@ -45,7 +69,8 @@ with tempfile.TemporaryDirectory() as temp:
         if not re.fullmatch(r"[0-9a-f]{64}", expected):
             raise RuntimeError("Invalid SHA-256 checksum")
 
-        urllib.request.urlretrieve(url, local)
+        with open_https(url) as response, local.open("wb") as output:
+            shutil.copyfileobj(response, output)
 
         with local.open("rb") as f:
             actual = hashlib.file_digest(f, "sha256").hexdigest()
@@ -71,10 +96,7 @@ print(f"Qt6Config.cmake: {configs[0]}")
 print(f"Resolved SDK root: {sdk}")
 
 for component in ("Core", "Gui", "Widgets", "Svg"):
-    config = (
-        sdk / "lib" / "cmake" / f"Qt6{component}"
-        / f"Qt6{component}Config.cmake"
-    )
+    config = sdk / "lib" / "cmake" / f"Qt6{component}" / f"Qt6{component}Config.cmake"
 
     if not config.is_file():
         raise RuntimeError(f"Missing Qt component: {component}")
