@@ -8,6 +8,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish_qt:
+        description: Publish Qt wheels (only for a new Qt version)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,6 +102,7 @@ jobs:
           test -f darkelf-native/cpp/qt_ui_bridge.cpp
 
   native-build:
+    if: github.event_name != 'workflow_dispatch'
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
@@ -171,6 +177,9 @@ jobs:
         working-directory: darkelf-native
         shell: bash
         run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=11.0
+          fi
           python -m maturin build \
             --release \
             --locked \
@@ -461,7 +470,7 @@ jobs:
   publish:
     name: Publish browser to PyPI
     needs: [lint-build, publish-qt, publish-native]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && needs.publish-native.result == 'success' && (needs.publish-qt.result == 'success' || (!inputs.publish_qt && needs.publish-qt.result == 'skipped')) }}
     runs-on: ubuntu-24.04
 
     permissions:
@@ -483,8 +492,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          gh release download v7.5.8 \
-            --pattern 'darkelf_shadow-7.5.8-py3-none-any.whl' \
+          gh release download v7.5.9 \
+            --pattern 'darkelf_shadow-7.5.9-py3-none-any.whl' \
             --dir dist
 
       - name: Validate release wheel
@@ -506,30 +515,29 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
 
   publish-native:
-    name: Publish native wheels to PyPI
-    needs: [lint-build, native-build]
+    name: Publish verified native wheels to PyPI
+    needs: lint-build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-
     permissions:
       contents: read
+      attestations: read
       id-token: write
-
     environment:
       name: pypi-native
-
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          pattern: darkelf-native-*-cp314
-          path: dist
-          merge-multiple: true
-
-      - name: Verify all native artifacts
+      - name: Download exact signed native release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ls -lh dist/
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v7.5.9" --jq .sha)" = "$GITHUB_SHA"
+          gh release download v7.5.9 --repo "$GITHUB_REPOSITORY" --pattern 'darkelf_native-6.0.2-*.whl' --dir dist
+          gh release download v7.5.9 --repo "$GITHUB_REPOSITORY" --pattern native-provenance.sigstore.json --dir provenance
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
-
+          for wheel in dist/*.whl; do
+            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref refs/tags/v7.5.9 --bundle provenance/native-provenance.sigstore.json
+          done
       - name: Publish native wheels
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
         with:
@@ -538,7 +546,7 @@ jobs:
   publish-qt:
     name: Publish Qt bridge wheels to PyPI
     needs: [lint-build]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_qt
     runs-on: ubuntu-24.04
 
     permissions:
@@ -560,7 +568,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          gh release download v7.5.8 \
+          gh release download v7.5.9 \
             --pattern 'darkelf_qt-1.0.0-*.whl' \
             --dir dist
 

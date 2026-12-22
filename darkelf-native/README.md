@@ -1,4 +1,4 @@
-# Darkelf Native 6.0.1
+# Darkelf Native 6.0.2
 
 Native Rust extension for Darkelf Shadow CE, with native SVG icon geometry and batched MiniAI URL indicator matching.
 

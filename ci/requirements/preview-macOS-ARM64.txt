@@ -347,12 +347,6 @@ click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via userpath
-darkelf-native==6.0.1 \
-    --hash=sha256:0abebd4c3fd4a41f7ae6e3eaca5d28f9a03f86c08c2ed6137d14467b0814d1df \
-    --hash=sha256:1f11576d844e268ea76527c643f69aa6df1a1e1adbf9b9d187010f82dea5f7d0 \
-    --hash=sha256:e1f1ce046f3a38f0da7219337aa020506bd32ca70edec57696f1a426d2d4ca57 \
-    --hash=sha256:fc6a5123fb28465a78f550de5bafb85ffcda594e5a902c0f5721dda28d0cd72f
-    # via -r ci/requirements/preview.in
 defusedxml==0.7.1 \
     --hash=sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69 \
     --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61

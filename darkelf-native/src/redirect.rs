@@ -71,12 +71,12 @@ fn parse(line: &str) -> Option<(Rule, bool)> {
         (resource, 0)
     };
 
-    if !matches!(
+    if !(matches!(
         (kind, resource),
         ("script", "noopjs" | "noop.js")
             | ("stylesheet", "noopcss" | "noop.css")
             | ("image", "1x1.gif" | "noop.gif" | "1x1.png" | "noop.png")
-    ) && !(exception && resource.is_empty())
+    ) || (exception && resource.is_empty()))
     {
         return None;
     }
