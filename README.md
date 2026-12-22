@@ -13,7 +13,7 @@ JavaScript and Chromium architecture.
 
 ## Release 7.5.8
 
-Source candidate: native Cocoa-style application menu, accent-aware About panel and Settings integration. macOS build, runtime validation and publication are pending.
+Release 7.5.8 includes a native Cocoa-style application menu, accent-aware About panel and Settings integration. The macOS Apple Silicon distribution has been published. Local browser startup and native component integration have been validated.
 
 Darkelf Shadow CE 7.5.8 integrates the mandatory
 Darkelf Native 6.0.1 Rust backend.
