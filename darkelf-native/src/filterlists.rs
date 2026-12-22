@@ -38,7 +38,7 @@ fn lines(texts: &[String]) -> impl Iterator<Item = &str> {
         .flat_map(|s| s.lines())
         .map(str::trim)
         .filter(|s| {
-            !s.is_empty() && !s.starts_with('!') && !(s.starts_with('[') && s.ends_with(']'))
+            !(s.is_empty() || s.starts_with('!') || (s.starts_with('[') && s.ends_with(']')))
         })
 }
 fn cosmetic(s: &str) -> bool {

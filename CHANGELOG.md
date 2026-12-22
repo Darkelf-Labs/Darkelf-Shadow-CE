@@ -1,5 +1,11 @@
 # Darkelf Shadow CE Changelog
 
+## 7.5.9
+
+- Updated browser candidate source and Native 6.0.2.
+- CI-built native wheel release attestations and verified provenance publishing.
+- Qt 1.0.0 remains unchanged.
+
 ## 7.5.8
 
 - Cocoa-inspired native AppKit application menu with accent-aware custom link rows.

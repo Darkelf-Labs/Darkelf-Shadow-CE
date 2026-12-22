@@ -36,6 +36,24 @@ jobs:
           python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
           python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/native-security-${{ runner.os }}-${{ runner.arch }}.txt"
 
+      - name: Build and install candidate native wheel
+        shell: bash
+        working-directory: darkelf-native
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes --only-binary=:all: -r "$GITHUB_WORKSPACE/ci/requirements/native-build-${{ runner.os }}-${{ runner.arch }}.txt"
+          rustup update stable
+          rustup default stable
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python -m maturin build --release --locked --interpreter python --compatibility linux --out "$RUNNER_TEMP/native-test-wheels"
+          else
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              export MACOSX_DEPLOYMENT_TARGET=11.0
+            fi
+            python -m maturin build --release --locked --interpreter python --out "$RUNNER_TEMP/native-test-wheels"
+          fi
+          python -c 'from pathlib import Path; import os, subprocess, sys; wheels=list((Path(os.environ["RUNNER_TEMP"])/"native-test-wheels").glob("*.whl")); assert len(wheels)==1; subprocess.check_call([sys.executable,"-m","pip","install","--no-deps",str(wheels[0])])'
+
       - name: Install matching Qt SDK
         run: |
           python -m aqt install-qt \

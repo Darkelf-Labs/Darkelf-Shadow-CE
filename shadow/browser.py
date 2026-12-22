@@ -909,8 +909,25 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
                 if not parsed.hostname or parsed.username is not None or parsed.password is not None:
                     raise ValueError("View Source requires a web URL without embedded credentials")
 
-                connection_class = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-                connection = connection_class(parsed.hostname, port=parsed.port, timeout=10)
+                if scheme == "https":
+                    import ssl
+                    import certifi
+
+                    context = ssl.create_default_context(
+                        cafile=certifi.where()
+                    )
+                    connection = http.client.HTTPSConnection(
+                        parsed.hostname,
+                        port=parsed.port,
+                        timeout=10,
+                        context=context,
+                    )
+                else:
+                    connection = http.client.HTTPConnection(
+                        parsed.hostname,
+                        port=parsed.port,
+                        timeout=10,
+                    )
                 try:
                     target = urlunparse(("", "", parsed.path or "/", parsed.params, parsed.query, ""))
                     connection.request("GET", target, headers={"User-Agent": "Mozilla/5.0"})

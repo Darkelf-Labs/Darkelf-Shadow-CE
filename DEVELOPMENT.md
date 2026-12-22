@@ -8,7 +8,7 @@
 - Compatible Qt dependencies.
 - Platform-native compiler and build tools.
 
-Consult BUILD-7.5.8.md and the current pyproject.toml
+Consult BUILD-7.5.9.md and the current pyproject.toml
 and workflow definitions for version requirements.
 
 ## Source setup

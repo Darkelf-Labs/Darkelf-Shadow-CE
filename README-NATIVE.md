@@ -1,3 +1,15 @@
+# Darkelf Shadow CE — Native Architecture
+
+## Current release: 7.5.9
+
+- Native Rust backend: 6.0.2
+- Qt bridge: 1.0.0
+- Qt and PySide6: 6.12.1
+
+See [BUILD-7.5.9.md](BUILD-7.5.9.md) for current build requirements.
+
+## Historical development and migration notes
+
 # Darkelf Shadow 7.4.9 native consolidation candidate
 One ARM64 Qt library and one Python adapter replace six libraries and seven adapters. Build with `bash native-build/build-native.sh`, then run `python native-build/smoke-native.py` in the existing Qt environment. The release script performs both automatically. Extract to ~/Desktop/darkelf_backup_release/darkelf-7.4.9-native. Native 6.0.1 wheel and custom Chromium remain unchanged. New C++ settings row/header/chip construction and badge/accent styling retain Python callbacks. macOS compilation and visual regression testing are required; this archive is source only.
 
