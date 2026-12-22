@@ -13,7 +13,7 @@ permissions:
 jobs:
   native-security:
     name: Clang, ASan and UBSan (ARM64)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:
