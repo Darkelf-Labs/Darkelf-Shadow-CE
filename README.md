@@ -1,6 +1,7 @@
 # Darkelf Shadow CE 7.5.9
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18499/badge)](https://www.bestpractices.dev/projects/18499)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Darkelf-Labs/Darkelf-Shadow-CE/badge)](https://scorecard.dev/viewer/?uri=github.com/Darkelf-Labs/Darkelf-Shadow-CE)
 
 Privacy-focused browsing with a hybrid Rust, C++, Objective-C++, Python,
 JavaScript and Chromium architecture.
@@ -271,6 +272,3 @@ No independent security certification or new performance
 benchmark is claimed for this release.
 
 Copyright © 2026 Darkelf Labs and contributors.
-
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Darkelf-Labs/Darkelf-Shadow-CE/badge)](https://scorecard.dev/viewer/?uri=github.com/Darkelf-Labs/Darkelf-Shadow-CE)
-
