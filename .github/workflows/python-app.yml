@@ -105,7 +105,7 @@ jobs:
       matrix:
         include:
           - platform: macos-arm64
-            runner: macos-15
+            runner: macos-26
             architecture: arm64
             target: aarch64-apple-darwin
             manylinux: "off"
