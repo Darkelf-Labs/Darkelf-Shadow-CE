@@ -9,6 +9,10 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      recover_run_id:
+        description: Successful main CI run ID for release recovery
+        type: string
+        default: ''
       publish_qt:
         description: Publish Qt wheels (only for a new Qt version)
         type: boolean
@@ -32,6 +36,18 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
+      - name: Verify release source for manual publication
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          git fetch --depth=1 origin refs/tags/v7.5.9:refs/tags/v7.5.9
+          test "$(git rev-parse 'refs/tags/v7.5.9^{commit}')" = 27dae3121f56f7cfe23e7adc629092d5041f0c1b
+          git diff --exit-code refs/tags/v7.5.9 "$GITHUB_SHA" -- . \
+            ':(exclude).github/workflows/python-app.yml' \
+            ':(exclude).github/workflows/cross-platform-preview.yml' \
+            ':(exclude).github/workflows/native-security.yml'
+
       - name: Install validation tools
         run: |
           python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
@@ -40,7 +56,7 @@ jobs:
       - name: Validate package versions
         env:
           EVENT_NAME: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.9' }}
         run: |
           python - <<'PY'
           import os
@@ -111,7 +127,7 @@ jobs:
       matrix:
         include:
           - platform: macos-arm64
-            runner: macos-26
+            runner: macos-15
             architecture: arm64
             target: aarch64-apple-darwin
             manylinux: "off"
@@ -254,7 +270,7 @@ jobs:
           done
 
       - name: Upload validated native wheel
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darkelf-native-${{ matrix.platform }}-cp314
           path: darkelf-native/wheelhouse/*.whl
@@ -303,30 +319,59 @@ jobs:
   release-provenance:
     name: Native Release Build Provenance
     needs: [lint-build, native-build]
-    if: github.event_name == 'release'
+    if: ${{ always() && !cancelled() && needs.lint-build.result == 'success' && ((github.event_name == 'release' && needs.native-build.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
     runs-on: ubuntu-24.04
 
     permissions:
       contents: read
+      actions: read
       id-token: write
       attestations: write
 
     steps:
+      - name: Checkout release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate recovery CI run
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.recover_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '
+              .head_sha == $sha and
+              .head_branch == "main" and
+              .event == "push" and
+              .conclusion == "success" and
+              (.path | split("@")[0]) == ".github/workflows/python-app.yml"
+            '
+
+      - name: Download recovery native wheels
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.recover_run_id }}
+          pattern: darkelf-native-*-cp314
+          path: dist
+          merge-multiple: true
+
       - name: Download CI-built native wheels
+        if: github.event_name == 'release'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: darkelf-native-*-cp314
           path: dist
           merge-multiple: true
 
-      - name: Checkout tagged source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
       - name: Validate native artifacts and release versions
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.9' }}
         run: |
           python3 - <<'CHECK'
           import os
@@ -414,7 +459,7 @@ jobs:
   publish-release-provenance:
     name: Publish Verified Release Provenance
     needs: release-provenance
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')
     runs-on: ubuntu-24.04
 
     permissions:
@@ -431,7 +476,7 @@ jobs:
       - name: Verify provenance before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.9' }}
         run: |
           set -euo pipefail
 
@@ -442,7 +487,7 @@ jobs:
           for wheel in dist/*.whl; do
             gh attestation verify "$wheel" \
               --repo "$GITHUB_REPOSITORY" \
-              --source-ref "refs/tags/$RELEASE_TAG" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
               --bundle dist/native-provenance.sigstore.json
           done
 
@@ -454,7 +499,7 @@ jobs:
       - name: Publish signed artifacts to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.9' }}
         run: |
           set -euo pipefail
 
@@ -516,8 +561,8 @@ jobs:
 
   publish-native:
     name: Publish verified native wheels to PyPI
-    needs: lint-build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [lint-build, publish-release-provenance]
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && (needs.publish-release-provenance.result == 'success' || (inputs.recover_run_id == '' && needs.publish-release-provenance.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -531,12 +576,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v7.5.9" --jq .sha)" = "$GITHUB_SHA"
+          SOURCE_REF=refs/tags/v7.5.9
+          SOURCE_SHA=27dae3121f56f7cfe23e7adc629092d5041f0c1b
+          if [[ "${{ inputs.recover_run_id != '' }}" == true ]]; then
+            SOURCE_REF="$GITHUB_REF"
+            SOURCE_SHA="$GITHUB_SHA"
+          fi
           gh release download v7.5.9 --repo "$GITHUB_REPOSITORY" --pattern 'darkelf_native-6.0.2-*.whl' --dir dist
           gh release download v7.5.9 --repo "$GITHUB_REPOSITORY" --pattern native-provenance.sigstore.json --dir provenance
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
           for wheel in dist/*.whl; do
-            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref refs/tags/v7.5.9 --bundle provenance/native-provenance.sigstore.json
+            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref "$SOURCE_REF" --source-digest "$SOURCE_SHA" --bundle provenance/native-provenance.sigstore.json
           done
       - name: Publish native wheels
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
