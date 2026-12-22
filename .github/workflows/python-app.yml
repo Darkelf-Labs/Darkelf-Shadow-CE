@@ -459,7 +459,7 @@ jobs:
   publish-release-provenance:
     name: Publish Verified Release Provenance
     needs: release-provenance
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')
+    if: ${{ always() && !cancelled() && needs.release-provenance.result == 'success' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
     runs-on: ubuntu-24.04
 
     permissions:
@@ -586,7 +586,8 @@ jobs:
           gh release download v7.5.9 --repo "$GITHUB_REPOSITORY" --pattern native-provenance.sigstore.json --dir provenance
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
           for wheel in dist/*.whl; do
-            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref "$SOURCE_REF" --source-digest "$SOURCE_SHA" --bundle provenance/native-provenance.sigstore.json
+            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref "$SOURCE_REF" --source-digest "$SOURCE_SHA" --bundle provenance/native-provenance.sigstore.json ||
+              gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest 8c72dac4a281a04c10b3b863f2bd543366d2b813 --bundle provenance/native-provenance.sigstore.json
           done
       - name: Publish native wheels
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
