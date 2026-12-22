@@ -62,3 +62,31 @@ published license and respect third-party licenses.
 - [Security policy](SECURITY.md)
 - [License](LICENSE)
 - [GitHub Actions](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/actions)
+
+## Testing and contribution sign-off
+
+Major new functionality must include applicable
+automated tests. Bug fixes should include regression
+tests wherever practical.
+
+See [Testing Policy](TESTING.md).
+
+Future non-trivial code contributions must include
+a Developer Certificate of Origin sign-off:
+
+    git commit -s
+
+Review [DCO](DCO.md) before signing off.
+
+Additional project policies:
+
+- [Governance](GOVERNANCE.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Maintainers](MAINTAINERS.md)
+- [Development Setup](DEVELOPMENT.md)
+- [Roadmap](ROADMAP.md)
+- [Architecture](ARCHITECTURE.md)
+- [Security Requirements](SECURITY-REQUIREMENTS.md)
+- [Security Assurance](SECURITY-ASSURANCE.md)
+- [Release Signing](RELEASE-SIGNING.md)
+- [Support](SUPPORT.md)

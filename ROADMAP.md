@@ -1,0 +1,40 @@
+# Project Roadmap
+
+## 2027 Development Priorities
+
+This roadmap describes proposed development priorities
+for the next twelve months. Dates are indicative and
+depend on upstream compatibility and available resources.
+
+### January–March
+
+- Maintain Shadow CE 7.5.x compatibility.
+- Address upstream security updates.
+- Improve release signing and verification.
+- Establish measurable automated test coverage.
+
+### April–June
+
+- Evaluate compatible Qt and Chromium updates.
+- Expand regression and native integration testing.
+- Improve cross-platform packaging reliability.
+
+### July–September
+
+- Review privacy protections and native filtering.
+- Improve accessibility and documentation.
+- Evaluate reproducible build procedures.
+
+### October–December
+
+- Review security maintenance outcomes.
+- Expand release and dependency provenance.
+- Review the next annual development roadmap.
+
+## Non-goals
+
+The project does not intend to introduce advertising,
+persistent profiling or unnecessary telemetry.
+
+Experimental features will not be promoted to production
+without appropriate compatibility and security evaluation.

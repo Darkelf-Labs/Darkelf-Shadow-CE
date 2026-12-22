@@ -1,0 +1,53 @@
+# Software Architecture
+
+Darkelf Shadow CE is a desktop privacy-focused browser
+using Python, Rust, Qt and Chromium technologies.
+
+## Principal components
+
+### Shadow application
+
+The shadow/ package implements application-level browser
+behavior, interface coordination and privacy policies.
+
+### Native Rust engine
+
+The darkelf-native/ component supplies native filtering
+and supporting network-rule processing functionality.
+
+Python communicates with the Rust extension through
+its native Python integration interface.
+
+### Native Qt bridge
+
+The darkelf-qt/ component supplies native Qt integration
+and browser interface functionality.
+
+### Web rendering
+
+Qt WebEngine provides Chromium-based web rendering.
+
+Website content must be regarded as untrusted.
+
+### Build infrastructure
+
+The native-build/ directory and GitHub Actions
+workflows support native compilation, validation
+and cross-platform packaging.
+
+## Principal trust boundaries
+
+- External websites and browser processes.
+- Python application and native extensions.
+- Online filter-list sources and local processing.
+- Development infrastructure and release publication.
+
+## Security considerations
+
+Native interfaces and externally supplied data require
+appropriate validation.
+
+Upstream Qt, Chromium and Rust dependencies remain
+part of the project's security maintenance scope.
+
+See SECURITY-REQUIREMENTS.md and SECURITY-ASSURANCE.md.
