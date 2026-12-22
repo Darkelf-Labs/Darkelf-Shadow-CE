@@ -3,7 +3,6 @@ name: Application and Native CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
   release:
@@ -295,7 +294,7 @@ jobs:
   release-provenance:
     name: Native Release Build Provenance
     needs: [lint-build, native-build]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'release'
     runs-on: ubuntu-24.04
 
     permissions:
@@ -402,6 +401,62 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
+
+  publish-release-provenance:
+    name: Publish Verified Release Provenance
+    needs: release-provenance
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+      attestations: read
+
+    steps:
+      - name: Download verified native artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-native-release-artifacts
+          path: dist
+
+      - name: Verify provenance before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          test "$(find dist -name '*.whl' | wc -l)" -eq 4
+          test -s dist/native-provenance.sigstore.json
+          test -s dist/native-provenance.intoto.jsonl
+
+          for wheel in dist/*.whl; do
+            gh attestation verify "$wheel" \
+              --repo "$GITHUB_REPOSITORY" \
+              --source-ref "refs/tags/$RELEASE_TAG" \
+              --bundle dist/native-provenance.sigstore.json
+          done
+
+          jq -ce '.dsseEnvelope |
+            select(.payload and .signatures)' \
+            dist/native-provenance.sigstore.json |
+            cmp - dist/native-provenance.intoto.jsonl
+
+      - name: Publish signed artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY"
+
+          gh release upload "$RELEASE_TAG" \
+            dist/*.whl \
+            dist/native-provenance.sigstore.json \
+            dist/native-provenance.intoto.jsonl \
+            --repo "$GITHUB_REPOSITORY"
 
   publish:
     name: Publish browser to PyPI
