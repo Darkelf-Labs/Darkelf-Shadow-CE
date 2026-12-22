@@ -1,36 +1,85 @@
-# Maintainers and Responsibilities
+# Darkelf Shadow CE — Maintainers
 
-## Lead maintainer
+## Project Ownership and Governance
 
-Dr. Kevin J. Moore — Founder and Lead Maintainer.
+Dr. Kevin J. Moore — Founder, Owner and Lead Maintainer.
 
-Responsibilities include:
+Darkelf Shadow CE is an independently owned and
+maintained open-source project under Darkelf Labs.
 
-- Project governance and architecture.
-- GitHub repository administration.
-- Release engineering and publication.
-- Vulnerability triage and remediation.
-- Dependency maintenance.
-- CI and security workflow oversight.
-- Documentation and licensing compliance.
+The project owner retains primary authority over:
 
-## Contributors
+- Project governance and strategic direction.
+- Software architecture and development.
+- Security policies and vulnerability management.
+- Repository administration.
+- Release approval and distribution.
+- Dependency management and quality assurance.
 
-Contributors are responsible for accurate submissions,
-appropriate tests, licensing compliance and adherence
-to the contribution and conduct policies.
+## Access Continuity
 
-## Project continuity
+Darkelf Labs maintains a confidential emergency
+succession arrangement to support operational
+continuity if the primary maintainer dies, becomes
+incapacitated, or is otherwise unable or unwilling
+to continue supporting the project.
 
-Source code, workflows and release documentation
-are maintained in version control.
+The arrangement provides for authorized recovery
+of the necessary administrative access, credentials
+and legal rights required to continue essential
+project operations.
 
-A succession and emergency-access arrangement
-must be established and tested independently.
+The continuity arrangement is designed to enable
+the following activities within seven days of
+confirmation of the loss of primary maintainer support:
 
-The project currently operates primarily under
-a single-maintainer model.
+- Creating, managing and closing issues.
+- Reviewing and accepting proposed changes.
+- Administering project repositories.
+- Building and testing software.
+- Publishing and authenticating software releases.
+- Maintaining software distribution infrastructure.
+- Responding to security vulnerabilities.
 
-This document does not claim that another person
-currently has the credentials or authorization
-necessary to assume project administration.
+Confidential succession details, credentials,
+recovery information and private cryptographic
+keys are maintained securely outside the public
+repository.
+
+## Knowledge Transfer and Bus Factor
+
+Project architecture, development procedures,
+security requirements, testing procedures and
+release processes are documented to reduce
+dependency on the primary maintainer.
+
+The emergency succession arrangement supports
+administrative and operational continuity.
+
+Independent technical maintenance capability
+is assessed separately from administrative
+access continuity.
+
+## Supporting Documentation
+
+- [Project governance](GOVERNANCE.md)
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Software architecture](ARCHITECTURE.md)
+- [Security policy](SECURITY.md)
+- [Security requirements](SECURITY-REQUIREMENTS.md)
+- [Security assurance](SECURITY-ASSURANCE.md)
+- [Release authentication](RELEASE-SIGNING.md)
+
+## OpenSSF Best Practices
+
+This continuity policy supports the OpenSSF
+Best Practices access_continuity criterion.
+
+https://www.bestpractices.dev/en/projects/18499
+
+## Policy Maintenance
+
+Continuity arrangements and supporting documentation
+are reviewed periodically and following significant
+changes to project infrastructure, administrative
+access or release procedures.
