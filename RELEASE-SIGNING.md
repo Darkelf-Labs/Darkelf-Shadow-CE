@@ -81,3 +81,28 @@ must also receive verifiable signature coverage.
 
 Historical releases are not represented as signed
 unless corresponding signatures are published.
+
+
+## Release 7.5.9 and subsequent provenance-enabled releases
+
+The release workflow is configured to generate cryptographically
+signed SLSA provenance for CI-built native Rust wheels.
+
+After successful release execution, download the native wheels,
+native-provenance.sigstore.json and native-provenance.intoto.jsonl
+from the corresponding GitHub release.
+
+Verify each native wheel using:
+
+    gh attestation verify PATH_TO_WHEEL \
+      --repo Darkelf-Labs/Darkelf-Shadow-CE \
+      --bundle native-provenance.sigstore.json
+
+GPG checksum verification remains applicable to artifacts listed
+in the release's SHA256SUMS manifest.
+
+Previously built DMG and Qt artifacts are not covered by native
+wheel build provenance unless separately attested.
+
+A release must not be described as successfully attested until
+its provenance workflow has completed and verification succeeds.
