@@ -97,7 +97,7 @@ jobs:
           test -f darkelf-native/cpp/qt_ui_bridge.cpp
 
   native-build:
-    name: Native Rust wheel (${{ matrix.platform }})
+    name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
     strategy:
