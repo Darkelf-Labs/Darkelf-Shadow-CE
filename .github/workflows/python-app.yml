@@ -311,9 +311,64 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Validate native artifact count
+      - name: Checkout tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate native artifacts and release versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          test "$(find dist -name '*.whl' | wc -l)" -eq 4
+          python3 - <<'CHECK'
+          import os
+          import tomllib
+          from pathlib import Path
+          from zipfile import ZipFile
+          from email.parser import BytesParser
+
+          browser = tomllib.loads(
+              Path("pyproject.toml").read_text()
+          )["project"]
+
+          native = tomllib.loads(
+              Path("darkelf-native/pyproject.toml").read_text()
+          )["project"]
+
+          if os.environ["RELEASE_TAG"] != f'v{browser["version"]}':
+              raise SystemExit("Browser release tag mismatch")
+
+          wheels = list(Path("dist").glob("*.whl"))
+
+          if len(wheels) != 4:
+              raise SystemExit("Expected exactly four native wheels")
+
+          for wheel in wheels:
+              with ZipFile(wheel) as archive:
+                  files = [
+                      n for n in archive.namelist()
+                      if n.endswith(".dist-info/METADATA")
+                  ]
+
+                  if len(files) != 1:
+                      raise SystemExit(f"Invalid metadata: {wheel.name}")
+
+                  metadata = BytesParser().parsebytes(
+                      archive.read(files[0])
+                  )
+
+                  name = metadata.get("Name", "").lower().replace("_", "-")
+
+                  if name != "darkelf-native":
+                      raise SystemExit(f"Invalid package: {wheel.name}")
+
+                  if metadata.get("Version") != native["version"]:
+                      raise SystemExit(f"Version mismatch: {wheel.name}")
+
+                  print(f"Verified: {wheel.name}")
+
+          print("Release tag and native wheel versions verified")
+          CHECK
 
       - name: Generate signed build provenance
         id: attest
