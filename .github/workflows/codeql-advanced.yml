@@ -49,3 +49,18 @@ jobs:
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           category: "/language:${{ matrix.language }}"
+
+  sast-validation:
+    name: Required SAST Validation
+    needs: analyze
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+
+    steps:
+      - name: Verify all CodeQL analysis jobs
+        env:
+          ANALYSIS_RESULT: ${{ needs.analyze.result }}
+        run: |
+          set -euo pipefail
+          test "$ANALYSIS_RESULT" = success

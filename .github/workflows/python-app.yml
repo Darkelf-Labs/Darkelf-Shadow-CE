@@ -3,6 +3,7 @@ name: Application and Native CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   release:
@@ -272,6 +273,135 @@ jobs:
 
           test "$LINT_RESULT" = success
           test "$NATIVE_RESULT" = success
+
+
+  ci-tests:
+    name: Required CI Tests
+    needs: [lint-build, native-build]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+
+    steps:
+      - name: Verify all application and native tests
+        env:
+          APP_RESULT: ${{ needs.lint-build.result }}
+          NATIVE_RESULT: ${{ needs.native-build.result }}
+        run: |
+          set -euo pipefail
+          test "$APP_RESULT" = success
+          test "$NATIVE_RESULT" = success
+
+  release-provenance:
+    name: Native Release Build Provenance
+    needs: [lint-build, native-build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download CI-built native wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: darkelf-native-*-cp314
+          path: dist
+          merge-multiple: true
+
+      - name: Checkout tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate native artifacts and release versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'CHECK'
+          import os
+          import tomllib
+          from pathlib import Path
+          from zipfile import ZipFile
+          from email.parser import BytesParser
+
+          browser = tomllib.loads(
+              Path("pyproject.toml").read_text()
+          )["project"]
+
+          native = tomllib.loads(
+              Path("darkelf-native/pyproject.toml").read_text()
+          )["project"]
+
+          if os.environ["RELEASE_TAG"] != f'v{browser["version"]}':
+              raise SystemExit("Browser release tag mismatch")
+
+          wheels = list(Path("dist").glob("*.whl"))
+
+          if len(wheels) != 4:
+              raise SystemExit("Expected exactly four native wheels")
+
+          for wheel in wheels:
+              with ZipFile(wheel) as archive:
+                  files = [
+                      n for n in archive.namelist()
+                      if n.endswith(".dist-info/METADATA")
+                  ]
+
+                  if len(files) != 1:
+                      raise SystemExit(f"Invalid metadata: {wheel.name}")
+
+                  metadata = BytesParser().parsebytes(
+                      archive.read(files[0])
+                  )
+
+                  name = metadata.get("Name", "").lower().replace("_", "-")
+
+                  if name != "darkelf-native":
+                      raise SystemExit(f"Invalid package: {wheel.name}")
+
+                  if metadata.get("Version") != native["version"]:
+                      raise SystemExit(f"Version mismatch: {wheel.name}")
+
+                  print(f"Verified: {wheel.name}")
+
+          print("Release tag and native wheel versions verified")
+          CHECK
+
+      - name: Generate signed build provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: 'dist/*.whl'
+
+      - name: Verify and export provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" dist/native-provenance.sigstore.json
+
+          for wheel in dist/*.whl; do
+            gh attestation verify "$wheel" \
+              --repo "$GITHUB_REPOSITORY" \
+              --bundle dist/native-provenance.sigstore.json
+          done
+
+          jq -ce '.dsseEnvelope |
+            select(.payload and .signatures)' \
+            dist/native-provenance.sigstore.json \
+            > dist/native-provenance.intoto.jsonl
+
+      - name: Upload verified release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-native-release-artifacts
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
 
   publish:
     name: Publish browser to PyPI
