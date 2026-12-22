@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 # Native-only Qt adapter. RC4 Rust filtering behavior retained.
 import ipaddress
 import os

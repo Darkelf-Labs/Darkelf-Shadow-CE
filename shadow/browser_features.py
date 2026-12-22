@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from .native_qt import apply_native_sheet as _native_sheet
 # shadow/browser_features.py
 

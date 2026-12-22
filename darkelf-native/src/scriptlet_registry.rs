@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Original, narrowly scoped Darkelf scriptlets. No remote executable code.
 use crate::scriptlet_parser::parse;
 use pyo3::prelude::*;

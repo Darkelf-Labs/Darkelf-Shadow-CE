@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Domain-scoped, bounded procedural cosmetic subset. No arbitrary JavaScript.
 use pyo3::prelude::*;
 use std::collections::BTreeSet;

@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 use pyo3::prelude::*;
 
 /// Transient per-view state; Qt owns the view and its lifecycle.

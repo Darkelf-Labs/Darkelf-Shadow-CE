@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 #ifdef _WIN32
 #define DARKELF_EXPORT __declspec(dllexport)
 #else

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 # Darkelf Shadow CE 7.5.8 — Native hybrid backend 6.0.1 / Rust-enabled Chromium / PySide6/Qt 6.12.1 / custom QtWebEngine 6.140.0 built against Qt 6.12.1.
 # Based on Sign-Darkelf-Steps-Master-7.0.27-ORIGINAL-WORKFLOW-TOUCHID-FIXED.py.
 set -Eeuo pipefail

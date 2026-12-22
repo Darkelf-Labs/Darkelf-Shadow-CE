@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 """AppKit menu and native About panel; Python owns only browser dispatch."""
 import ctypes as C
 import sys

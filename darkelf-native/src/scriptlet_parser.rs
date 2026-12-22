@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Conservative subset of upstream +js syntax; never executes list text.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Rule {

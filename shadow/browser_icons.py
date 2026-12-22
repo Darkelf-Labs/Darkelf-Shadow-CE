@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 import sys
 import platform as _platform
 from PySide6.QtSvg import QSvgRenderer  # noqa: F401

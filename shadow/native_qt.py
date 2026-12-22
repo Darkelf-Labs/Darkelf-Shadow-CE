@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 """Single persistent native Qt library; borrowed Qt pointers stay on GUI thread."""
 import ctypes as C
 import sys

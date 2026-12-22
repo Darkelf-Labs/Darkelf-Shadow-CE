@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from PySide6.QtCore import Qt
 from .native_qt import ShadowFloatingPanel
 from shadow.settings_dialog import DarkelfSettingsDialog

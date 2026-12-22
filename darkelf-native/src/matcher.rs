@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Native literal-token candidate selection for Darkelf.
 
 use aho_corasick::{AhoCorasick, MatchKind};

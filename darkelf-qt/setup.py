@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from setuptools import setup, Distribution
 class BinaryDistribution(Distribution):
     def has_ext_modules(self):

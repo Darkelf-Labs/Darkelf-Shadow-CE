@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from .native_qt import create_download_row, update_download_progress
 from darkelf_native import NativeDownloadState
 

@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from . import native_qt as _native_style
 # --------------------------------------------------
 # Qt Core

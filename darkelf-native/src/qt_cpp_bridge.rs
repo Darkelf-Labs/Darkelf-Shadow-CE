@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 use pyo3::prelude::*;
 
 /// Read the Qt C++ runtime version through the existing native symbol probe.

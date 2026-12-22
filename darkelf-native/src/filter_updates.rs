@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Independent refresh entry point; caller schedules off the GUI thread.
 use pyo3::{exceptions::PyValueError, prelude::*};
 #[pyfunction]

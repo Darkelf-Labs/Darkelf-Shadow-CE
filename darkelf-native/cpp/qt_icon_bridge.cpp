@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 #include <QtGui/QIcon>
 #include <QtGui/QPixmap>
 #include <QtGui/QPainter>

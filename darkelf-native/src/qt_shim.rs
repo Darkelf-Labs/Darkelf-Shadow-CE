@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Shared loader for the application-local Qt C ABI shims.
 use pyo3::prelude::*;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};

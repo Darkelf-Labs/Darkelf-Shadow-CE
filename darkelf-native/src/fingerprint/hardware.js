@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 
         (() => {
           // Always spoof deviceMemory as missing/undefined (shows N/A)

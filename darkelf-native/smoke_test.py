@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 import os
 from collections import deque as _window_deque
 import hashlib as _rc7_hashlib

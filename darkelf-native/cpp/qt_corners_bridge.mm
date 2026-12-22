@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <QtWidgets/QApplication>

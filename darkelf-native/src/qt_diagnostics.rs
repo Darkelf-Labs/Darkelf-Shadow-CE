@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 use pyo3::prelude::*;
 
 pub(crate) fn parse_version(value: &str) -> Option<(u32, u32, u32)> {

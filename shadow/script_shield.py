@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 """Qt persistence adapter for the mandatory native Script Shield policy."""
 
 from threading import RLock

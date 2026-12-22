@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 """Native compatibility adapter: bounded rules, background refresh, safe resources."""
 
 import json

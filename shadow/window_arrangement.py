@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 """Darkelf Shadow: frameless traffic lights and visual window arrangement menu."""
 from .native_qt import apply_native_sheet as _native_sheet
 

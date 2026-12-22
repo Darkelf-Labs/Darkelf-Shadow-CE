@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from darkelf_native import core_subscription_urls, subscription_max_bytes
 
 special = "https://filters.adtidy.org/extension/chromium/filters/3.txt"

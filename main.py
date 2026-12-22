@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 # BEGIN DARK ELF RELEASE FEATURE DEFAULTS
 import os as _darkelf_release_os
 _darkelf_release_os.environ.setdefault('DARKELF_COMPATIBILITY_PREVIEW', '1')

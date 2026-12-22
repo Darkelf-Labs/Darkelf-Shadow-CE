@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from darkelf_native import subscription_fetch_ordered

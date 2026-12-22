@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 //! Conservative literal-key removeparam subset, separate from network blocking.
 use pyo3::prelude::*;
 use regex::Regex;

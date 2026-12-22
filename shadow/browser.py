@@ -1,3 +1,6 @@
+# Copyright Darkelf Shadow CE contributors.
+# SPDX-License-Identifier: LGPL-3.0-only
+
 from .native_qt import apply_native_sheet as _native_sheet
 from .native_qt import window_resize_edges, position_link_preview, select_tab
 # shadow/browser.py

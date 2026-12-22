@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 use hmac::{Hmac, Mac};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;

@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 use crate::url_policy::is_domain;
 use pyo3::prelude::*;
 

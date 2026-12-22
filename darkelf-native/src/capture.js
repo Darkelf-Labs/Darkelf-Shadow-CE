@@ -1,3 +1,6 @@
+// Copyright Darkelf Shadow CE contributors.
+// SPDX-License-Identifier: LGPL-3.0-only
+
 
     const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'attachShadow');
     if (descriptor && typeof descriptor.value === 'function') {
