@@ -3,7 +3,7 @@
 
 use pyo3::prelude::*;
 
-const TEMPLATE: &str = include_str!("homepage.html");
+const TEMPLATE: &str = crate::strip_source_notice(include_str!("homepage.html"));
 
 #[pyfunction]
 pub fn homepage_template() -> &'static str {

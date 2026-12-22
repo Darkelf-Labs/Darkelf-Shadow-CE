@@ -281,3 +281,50 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<inspector_state::NativeNetworkCounts>()?;
     Ok(())
 }
+
+/// Remove only the project source notice from embedded runtime assets.
+/// The original source files retain copyright and SPDX attribution.
+pub(crate) const fn strip_source_notice(source: &str) -> &str {
+    let prefixes = [
+        "// Copyright Darkelf Shadow CE contributors.\n// SPDX-License-Identifier: LGPL-3.0-only\n\n",
+        "// Copyright Darkelf Shadow CE contributors.\r\n// SPDX-License-Identifier: LGPL-3.0-only\r\n\r\n",
+        "<!--\nCopyright Darkelf Shadow CE contributors.\nSPDX-License-Identifier: LGPL-3.0-only\n-->\n",
+        "<!--\r\nCopyright Darkelf Shadow CE contributors.\r\nSPDX-License-Identifier: LGPL-3.0-only\r\n-->\r\n",
+    ];
+
+    let bytes = source.as_bytes();
+    let mut i = 0;
+
+    while i < prefixes.len() {
+        let prefix = prefixes[i].as_bytes();
+
+        if bytes.len() >= prefix.len() {
+            let mut j = 0;
+
+            while j < prefix.len() && bytes[j] == prefix[j] {
+                j += 1;
+            }
+
+            if j == prefix.len() {
+                return source.split_at(j).1;
+            }
+        }
+
+        i += 1;
+    }
+
+    source
+}
+
+#[cfg(test)]
+mod source_notice_tests {
+    #[test]
+    fn preserves_original_runtime_source() {
+        let source = "// Copyright Darkelf Shadow CE contributors.\n// SPDX-License-Identifier: LGPL-3.0-only\n\n(() => {})();";
+        assert_eq!(super::strip_source_notice(source), "(() => {})();");
+        assert_eq!(
+            super::strip_source_notice("// Other comment\n"),
+            "// Other comment\n"
+        );
+    }
+}

@@ -22,8 +22,8 @@ const DOMAINS: &[&str] = &[
     "usatoday.com",
     "invenglobal.com",
 ];
-const TEMPLATE: &str = include_str!("cosmetic_template.js");
-const CAPTURE: &str = include_str!("capture.js");
+const TEMPLATE: &str = crate::strip_source_notice(include_str!("cosmetic_template.js"));
+const CAPTURE: &str = crate::strip_source_notice(include_str!("capture.js"));
 
 #[pyfunction]
 pub fn scriptlet_domains() -> Vec<&'static str> {

@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 
 #[pyfunction]
 pub fn video_adblock_script() -> &'static str {
-    include_str!("video_adblock.js")
+    crate::strip_source_notice(include_str!("video_adblock.js"))
 }
 
 #[pyfunction]
