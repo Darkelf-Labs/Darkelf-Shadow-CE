@@ -251,6 +251,28 @@ jobs:
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
 
+  automated-code-review:
+    name: Darkelf Automated Code Review
+    needs: [lint-build, native-build]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+
+    steps:
+      - name: Enforce deterministic review results
+        shell: bash
+        env:
+          LINT_RESULT: ${{ needs.lint-build.result }}
+          NATIVE_RESULT: ${{ needs.native-build.result }}
+        run: |
+          set -euo pipefail
+          printf '### Automated Code Review\n\n- Application validation: %s\n- Native Rust matrix: %s\n' \
+            "$LINT_RESULT" "$NATIVE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+
+          test "$LINT_RESULT" = success
+          test "$NATIVE_RESULT" = success
+
   publish:
     name: Publish browser to PyPI
     needs: [lint-build, publish-qt, publish-native]
