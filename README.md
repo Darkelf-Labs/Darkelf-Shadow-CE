@@ -1,6 +1,6 @@
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18499/badge)](https://www.bestpractices.dev/projects/18499)
-
 # Darkelf Shadow CE 7.5.8
+
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18499/badge)](https://www.bestpractices.dev/projects/18499)
 
 Privacy-focused browsing with a hybrid Rust, C++, Objective-C++, Python,
 JavaScript and Chromium architecture.
