@@ -72,7 +72,18 @@ jobs:
         run: |
           SDK=$(find "$RUNNER_TEMP/qt" -name Qt6Config.cmake -print -quit)
           test -n "$SDK"
-          cmake -S native-build -B "$RUNNER_TEMP/bridge" -DCMAKE_PREFIX_PATH="$(dirname "$SDK")" -DCMAKE_BUILD_TYPE=Release
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=15.0
+            cmake -S native-build -B "$RUNNER_TEMP/bridge" \
+              -DCMAKE_PREFIX_PATH="$(dirname "$SDK")" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+              -DCMAKE_OSX_ARCHITECTURES=arm64
+          else
+            cmake -S native-build -B "$RUNNER_TEMP/bridge" \
+              -DCMAKE_PREFIX_PATH="$(dirname "$SDK")" \
+              -DCMAKE_BUILD_TYPE=Release
+          fi
           cmake --build "$RUNNER_TEMP/bridge" --config Release --parallel 2
           cmake --install "$RUNNER_TEMP/bridge" --config Release --prefix "$PWD/darkelf-qt/darkelf_qt"
       - name: Build wheels
