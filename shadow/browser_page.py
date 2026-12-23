@@ -12,6 +12,7 @@ from darkelf_native import (
     canvas_mode,
     canvas_trusted_domains,
     fingerprint_script,
+    privacy_guard_script,
 )
 
 from shadow.browser_icons import detect_nav_platform
@@ -424,39 +425,9 @@ class HardenedWebPage(QWebEnginePage):
         # Authentication-sensitive first-party sites need Chromium's native
         # browser surface.  Do not inject Darkelf fingerprint modifications
         # into those documents or into their challenge/authentication frames.
-        compat_domains = sorted(self.COMPATIBILITY_MODE_DOMAINS)
-        compat_json = json.dumps(compat_domains)
-        guarded_source = f"""
-        (() => {{
-            const __darkelfCompatDomains = {compat_json};
-            const __darkelfMatches = (host) => {{
-                host = (host || '').toLowerCase().replace(/\\.$/, '');
-                return __darkelfCompatDomains.some(
-                    d => host === d || host.endsWith('.' + d)
-                );
-            }};
-
-            let __darkelfCompat = __darkelfMatches(location.hostname);
-
-            // Challenge/auth frames are commonly cross-origin.  Their referrer
-            // still identifies the compatibility-mode first party.
-            if (!__darkelfCompat && window !== window.top && document.referrer) {{
-                try {{
-                    __darkelfCompat = __darkelfMatches(
-                        new URL(document.referrer).hostname
-                    );
-                }} catch (e) {{}}
-            }}
-
-            if (__darkelfCompat) {{
-                // Injected privacy modifications are bypassed in this document.
-                // Native engine protections, if present, are independent.
-                return;
-            }}
-
-            {script_source}
-        }})();
-        """
+        guarded_source = privacy_guard_script(
+            script_source, list(self.COMPATIBILITY_MODE_DOMAINS)
+        )
         script_obj.setSourceCode(guarded_source)
         script_obj.setInjectionPoint(injection_point or QWebEngineScript.DocumentCreation)
         script_obj.setRunsOnSubFrames(subframes)

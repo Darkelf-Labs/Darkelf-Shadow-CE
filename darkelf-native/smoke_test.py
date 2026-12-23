@@ -564,3 +564,14 @@ for _kind, _expected in _privacy_expected.items():
         _privacy_native.fingerprint_script(_kind).encode('utf-8')
     ).hexdigest()
     assert _actual == _expected, f'Privacy script changed: {_kind}'
+
+
+# Native compatibility guard source parity.
+import hashlib as _guard_hashlib
+import darkelf_native as _guard_native
+
+_guard_cases = [([], "console.log('test');", '03999a2952bf82df354ead73b5b32d26ca1a3315379c1bdcddeb14535e5cf063'), (['google.com', 'github.com'], '(() => {})();', '31dd1827bbccb47d2db85e8c2eecdd56957f0bdc4b4c356087086632198c5f5d'), (['z.example', 'a.example'], 'const value = {x: 1};', 'f9bbe57596668b2b85c577e1eb0ffaa13a2cb53e9d27dd8ba7c6070a9b369bac'), (['example.com'], '', '9c827096a7691eb6007b871863978ad06f7d19eebb925ead640e31162f3c5c4f'), (['é.example', '例.example', '😀.example'], '/* Unicode */', '28315d380ad92f828b1fef5ee02ad3852dfff2164bafdfdd4ccf032454a0717b'), (['quote".example', 'back\\slash.example'], '/* escaping */', '2853af6f129a48bbb4034dff4a0e8b87c5cd9775dc862f9344766ca0d7646a38'), (['line\nbreak', 'tab\tvalue', '\x7f'], '/* controls */', 'acd342a3559b091f2615762b09889d8c5cdeedecf16d01eaef9ad0f0a8280fd8'), (['example.com'], "const text = '${value}';", '091864fb8b836071c584d7804a3877ea53ca833f5d7578661dd30793299016ed')]
+for _domains, _script, _expected in _guard_cases:
+    _result = _guard_native.privacy_guard_script(_script, _domains)
+    assert _guard_hashlib.sha256(_result.encode('utf-8')).hexdigest() == _expected
+print('Native compatibility guard parity passed')
