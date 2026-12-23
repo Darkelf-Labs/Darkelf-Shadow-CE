@@ -168,6 +168,11 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(anti_adblock::injection_plan, m)?)?;
     m.add_function(wrap_pyfunction!(anti_adblock::flag_enabled, m)?)?;
     m.add_function(wrap_pyfunction!(canvas_policy::canvas_mode, m)?)?;
+    m.add_function(wrap_pyfunction!(canvas_policy::privacy_policy_status, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        canvas_policy::privacy_host_matches_domain,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(canvas_policy::canvas_trusted_domains, m)?)?;
     m.add_function(wrap_pyfunction!(
         canvas_policy::canvas_compatibility_mode,

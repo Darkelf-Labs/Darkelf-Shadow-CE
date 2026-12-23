@@ -616,3 +616,27 @@ for _system, _expected_ua, _expected_hash in _ua_cases:
     ).hexdigest() == _expected_hash
 
 print("Native global user-agent parity passed")
+
+
+# Native privacy policy: original Python decision parity.
+import darkelf_native as _policy_native
+
+_policy_cases = [('blocked', False, {'canvas_mode': 'blocked', 'canvas_readback': 'disabled', 'canvas_js': 'scheduled', 'webrtc_js': 'scheduled', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('blocked', True, {'canvas_mode': 'blocked', 'canvas_readback': 'disabled', 'canvas_js': 'bypassed', 'webrtc_js': 'bypassed', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('protected', False, {'canvas_mode': 'protected', 'canvas_readback': 'enabled', 'canvas_js': 'scheduled', 'webrtc_js': 'scheduled', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('protected', True, {'canvas_mode': 'protected', 'canvas_readback': 'enabled', 'canvas_js': 'bypassed', 'webrtc_js': 'bypassed', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('compatible', False, {'canvas_mode': 'compatible', 'canvas_readback': 'enabled', 'canvas_js': 'scheduled', 'webrtc_js': 'scheduled', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('compatible', True, {'canvas_mode': 'compatible', 'canvas_readback': 'enabled', 'canvas_js': 'bypassed', 'webrtc_js': 'bypassed', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('trusted', False, {'canvas_mode': 'trusted', 'canvas_readback': 'enabled', 'canvas_js': 'bypassed', 'webrtc_js': 'scheduled', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'}), ('trusted', True, {'canvas_mode': 'trusted', 'canvas_readback': 'enabled', 'canvas_js': 'bypassed', 'webrtc_js': 'bypassed', 'webgl_js': 'inactive', 'native_webrtc': 'not_verified', 'native_webgl': 'not_verified'})]
+
+for _mode, _compatibility, _expected in _policy_cases:
+    _actual = _policy_native.privacy_policy_status(
+        _mode, _compatibility
+    )
+    assert _actual == _expected
+    assert list(_actual) == list(_expected)
+
+print("Native privacy status parity passed")
+
+_domain_cases = [('example.com', 'example.com', True), ('www.example.com', 'example.com', True), ('notexample.com', 'example.com', False), ('example.com.evil.org', 'example.com', False), ('EXAMPLE.COM', 'example.com', True), ('example.com.', 'example.com', True), ('example.com...', 'example.com.', True), ('example.com', '.example.com', False), ('.example.com', 'example.com', True), ('', 'example.com', False), ('example.com', '', False), (None, 'example.com', False), ('example.com', None, False), (None, None, False), ('.', '.', False), ('ÉXAMPLE.COM', 'éxample.com', True), ('sub.例.example', '例.example', True)]
+
+for _host, _domain, _expected in _domain_cases:
+    assert _policy_native.privacy_host_matches_domain(
+        _host, _domain
+    ) == _expected
+
+print("Native privacy domain matching parity passed")

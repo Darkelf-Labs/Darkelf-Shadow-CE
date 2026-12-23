@@ -114,3 +114,60 @@ pub fn canvas_mode(host: &str, path: &str, session: Vec<String>) -> &'static str
     }
     "blocked"
 }
+
+/// Describe configured privacy policy without claiming runtime verification.
+#[pyfunction]
+pub fn privacy_policy_status(
+    py: Python<'_>,
+    mode: &str,
+    compatibility: bool,
+) -> PyResult<Py<pyo3::types::PyDict>> {
+    let status = pyo3::types::PyDict::new(py);
+
+    status.set_item("canvas_mode", mode)?;
+
+    status.set_item(
+        "canvas_readback",
+        if mode == "blocked" {
+            "disabled"
+        } else {
+            "enabled"
+        },
+    )?;
+
+    status.set_item(
+        "canvas_js",
+        if compatibility || mode == "trusted" {
+            "bypassed"
+        } else {
+            "scheduled"
+        },
+    )?;
+
+    status.set_item(
+        "webrtc_js",
+        if compatibility {
+            "bypassed"
+        } else {
+            "scheduled"
+        },
+    )?;
+
+    status.set_item("webgl_js", "inactive")?;
+    status.set_item("native_webrtc", "not_verified")?;
+    status.set_item("native_webgl", "not_verified")?;
+
+    Ok(status.unbind())
+}
+
+/// Match normalized hostnames without removing leading dots.
+#[pyfunction]
+pub fn privacy_host_matches_domain(host: Option<&str>, domain: Option<&str>) -> bool {
+    let host = host.unwrap_or("").to_lowercase();
+    let domain = domain.unwrap_or("").to_lowercase();
+
+    let host = host.trim_end_matches('.');
+    let domain = domain.trim_end_matches('.');
+
+    !host.is_empty() && !domain.is_empty() && matches(host, domain)
+}

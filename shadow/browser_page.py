@@ -14,6 +14,8 @@ from darkelf_native import (
     fingerprint_script,
     privacy_guard_script,
     privacy_canvas_script,
+    privacy_policy_status,
+    privacy_host_matches_domain,
     privacy_iframe_script,
     privacy_global_ua_script,
 )
@@ -553,15 +555,7 @@ class HardenedWebPage(QWebEnginePage):
         """Describe configured policy, without claiming engine/runtime verification."""
         mode = self._canvas_mode(host, path)
         compatibility = self._compatibility_mode(host)
-        return {
-            "canvas_mode": mode,
-            "canvas_readback": "disabled" if mode == "blocked" else "enabled",
-            "canvas_js": "bypassed" if compatibility or mode == "trusted" else "scheduled",
-            "webrtc_js": "bypassed" if compatibility else "scheduled",
-            "webgl_js": "inactive",
-            "native_webrtc": "not_verified",
-            "native_webgl": "not_verified",
-        }
+        return privacy_policy_status(mode, compatibility)
 
     def _apply_canvas_readback_policy(self, url):
         """Apply readback policy and record compatibility exceptions accurately."""
@@ -613,9 +607,7 @@ class HardenedWebPage(QWebEnginePage):
             print(f"[DarkelfAI] Canvas policy error; defaulting to BLOCKED: {e}")
 
     def _host_matches_domain(self, host, domain):
-        host = (host or "").lower().rstrip(".")
-        domain = (domain or "").lower().rstrip(".")
-        return bool(host) and bool(domain) and (host == domain or host.endswith("." + domain))
+        return privacy_host_matches_domain(host or "", domain or "")
 
     def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
         """
