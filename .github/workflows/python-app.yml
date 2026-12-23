@@ -26,13 +26,16 @@ env:
 
 jobs:
   change-scope:
-    name: Detect README-only change
+    name: Detect changes and reusable validation
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      tree: ${{ steps.reuse.outputs.tree }}
+      reuse_run: ${{ steps.reuse.outputs.reuse_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -69,6 +72,102 @@ jobs:
                   f"docs_only={str(docs_only).lower()}",
                   file=output,
               )
+          CHECK
+
+      - name: Find completed validation for the identical source tree
+        id: reuse
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_PATH: .github/workflows/python-app.yml
+          PROOF_PREFIX: darkelf-native-wheel-pass
+          EXPECTED_JOBS: '["Native Rust wheel tests (macos-arm64)","Native Rust wheel tests (windows-x64)","Native Rust wheel tests (linux-x64)","Native Rust wheel tests (linux-arm64)","Record native wheel validation evidence"]'
+        shell: bash
+        run: |
+          python3 - <<'CHECK'
+          import json
+          import os
+          import subprocess
+          import urllib.parse
+          import urllib.request
+
+          tree = subprocess.check_output(
+              ["git", "rev-parse", "HEAD^{tree}"], text=True
+          ).strip()
+          prefix = os.environ["PROOF_PREFIX"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          current_run = os.environ["GITHUB_RUN_ID"]
+          event = os.environ["GITHUB_EVENT_NAME"]
+          opposite = "pull_request" if event == "push" else "push"
+          expected = set(json.loads(os.environ["EXPECTED_JOBS"]))
+          artifact_name = f"{prefix}-{tree}"
+          reuse_run = ""
+
+          def api(path):
+              url = f"{os.environ['GITHUB_API_URL']}/repos/{repo}/{path}"
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=10) as response:
+                  return json.load(response)
+
+          try:
+              query = urllib.parse.urlencode(
+                  {"name": artifact_name, "per_page": 100}
+              )
+              artifacts = api(f"actions/artifacts?{query}")["artifacts"]
+              seen = set()
+              for artifact in artifacts:
+                  if artifact["name"] != artifact_name or artifact["expired"]:
+                      continue
+                  run_id = str((artifact.get("workflow_run") or {}).get("id", ""))
+                  if not run_id.isdecimal() or run_id == current_run or run_id in seen:
+                      continue
+                  seen.add(run_id)
+                  run = api(f"actions/runs/{run_id}")
+                  if (
+                      run["status"] != "completed"
+                      or run["conclusion"] != "success"
+                      or run["event"] != opposite
+                      or (run.get("head_commit") or {}).get("tree_id") != tree
+                      or (run.get("head_repository") or {}).get("full_name") != repo
+                      or (run.get("repository") or {}).get("full_name") != repo
+                      or run["path"].split("@", 1)[0] != os.environ["WORKFLOW_PATH"]
+                      or (opposite == "push" and run["head_branch"] != "main")
+                  ):
+                      continue
+                  jobs = api(
+                      f"actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+                  )["jobs"]
+                  passed = {
+                      job["name"] for job in jobs
+                      if job["status"] == "completed" and job["conclusion"] == "success"
+                  }
+                  if expected <= passed:
+                      reuse_run = run_id
+                      break
+          except Exception as exc:
+              print(f"Validation lookup unavailable; running full tests: {exc}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"tree={tree}", file=output)
+              print(f"reuse_run={reuse_run}", file=output)
+
+          if reuse_run:
+              print(f"Reusing successful {opposite} validation from run {reuse_run}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(
+                      f"Identical Git tree `{tree}` validated by "
+                      f"[run {reuse_run}]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{reuse_run}).",
+                      file=summary,
+                  )
+          else:
+              print("No matching completed full validation; running native tests.")
           CHECK
 
   lint-build:
@@ -165,7 +264,7 @@ jobs:
 
   native-build:
     needs: change-scope
-    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') && github.event_name != 'workflow_dispatch' }}
+    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && github.event_name != 'workflow_dispatch' }}
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
@@ -323,6 +422,31 @@ jobs:
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
 
+  record-validation:
+    name: Record native wheel validation evidence
+    needs: [change-scope, native-build]
+    if: ${{ !cancelled() && needs.change-scope.result == 'success' && needs.native-build.result == 'success' && needs.change-scope.outputs.tree != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Record validated tree
+        env:
+          TREE: ${{ needs.change-scope.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$TREE" > "$RUNNER_TEMP/validated-tree.txt"
+
+      - name: Upload successful validation evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: darkelf-native-wheel-pass-${{ needs.change-scope.outputs.tree }}
+          path: ${{ runner.temp }}/validated-tree.txt
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   automated-code-review:
     name: Darkelf Automated Code Review
     needs: [change-scope, lint-build, native-build]
@@ -339,6 +463,7 @@ jobs:
           NATIVE_RESULT: ${{ needs.native-build.result }}
           SCOPE_RESULT: ${{ needs.change-scope.result }}
           DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
+          REUSE_RUN: ${{ needs.change-scope.outputs.reuse_run }}
         run: |
           set -euo pipefail
           printf '### Automated Code Review\n\n- Application validation: %s\n- Native Rust matrix: %s\n' \
@@ -347,7 +472,9 @@ jobs:
           test "$LINT_RESULT" = success
           if [[ "$NATIVE_RESULT" == skipped ]]; then
             test "$SCOPE_RESULT" = success
-            test "$DOCS_ONLY" = true
+            if [[ "$DOCS_ONLY" != true ]]; then
+              [[ "$REUSE_RUN" =~ ^[0-9]+$ ]]
+            fi
           else
             test "$NATIVE_RESULT" = success
           fi
@@ -367,12 +494,15 @@ jobs:
           NATIVE_RESULT: ${{ needs.native-build.result }}
           SCOPE_RESULT: ${{ needs.change-scope.result }}
           DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
+          REUSE_RUN: ${{ needs.change-scope.outputs.reuse_run }}
         run: |
           set -euo pipefail
           test "$APP_RESULT" = success
           if [[ "$NATIVE_RESULT" == skipped ]]; then
             test "$SCOPE_RESULT" = success
-            test "$DOCS_ONLY" = true
+            if [[ "$DOCS_ONLY" != true ]]; then
+              [[ "$REUSE_RUN" =~ ^[0-9]+$ ]]
+            fi
           else
             test "$NATIVE_RESULT" = success
           fi
