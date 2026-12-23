@@ -44,6 +44,22 @@ including:
 - Cross-platform build validation.
 - Applicable Rust fuzz testing.
 
+## Code review
+
+Darkelf Shadow CE uses Gerrit Code Review as a locally
+hosted pre-submission review system alongside GitHub
+Pull Requests and GitHub Actions.
+
+Contributors may submit changes directly through GitHub
+without installing Gerrit.
+
+Review procedures, security requirements, acceptance
+criteria and review recommendations are documented in
+the [Code Review Policy](CODE_REVIEW.md).
+
+AI-assisted reviews are advisory and do not constitute
+independent human approval.
+
 ## Pull request acceptance
 
 Pull requests must satisfy repository branch protection
