@@ -1,11 +1,34 @@
 name: Cross-platform preview (no publication)
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 0"
+  release:
+    types: [published]
   push:
     branches: [preview/7.5.9]
   pull_request:
+    paths:
+      - 'shadow/**'
+      - 'darkelf-native/**'
+      - 'darkelf-qt/**'
+      - 'native-build/**'
+      - 'ci/**'
+      - 'main.py'
+      - 'pyproject.toml'
+      - 'requirements*.txt'
+      - 'MANIFEST.in'
+      - 'tests/**'
+      - 'test*.py'
+      - 'release-*.sh'
+      - '.github/workflows/cross-platform-preview.yml'
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   change-scope:
     name: Detect documentation-only changes
