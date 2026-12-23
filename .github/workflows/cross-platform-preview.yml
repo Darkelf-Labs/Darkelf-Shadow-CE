@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   change-scope:
-    name: Detect README-only change
+    name: Detect documentation-only changes
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
@@ -41,9 +41,16 @@ jobs:
               check=False,
           )
 
+          changed = set(result.stdout.split(b"\0")) - {b""}
+          allowed_docs = {
+              b"README.md",
+              b"CONTRIBUTING.md",
+              b"CODE_REVIEW.md",
+          }
           docs_only = (
               result.returncode == 0
-              and result.stdout == b"README.md\0"
+              and bool(changed)
+              and changed <= allowed_docs
           )
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -58,6 +65,7 @@ jobs:
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - runner: macos-26
