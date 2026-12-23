@@ -28,6 +28,27 @@ pub fn fingerprint_script(kind: &str) -> PyResult<&'static str> {
         "environment" => Ok(crate::strip_source_notice(include_str!(
             "fingerprint/environment.js"
         ))),
+        "letterboxing" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/letterboxing.js"
+        ))),
+        "webrtc" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/webrtc.js"
+        ))),
+        "webrtc_sdp" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/webrtc_sdp.js"
+        ))),
+        "geolocation" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/geolocation.js"
+        ))),
+        "human_verification" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/human_verification.js"
+        ))),
+        "resize_observer" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/resize_observer.js"
+        ))),
+        "youtube_environment" => Ok(crate::strip_source_notice(include_str!(
+            "fingerprint/youtube_environment.js"
+        ))),
         _ => Err(pyo3::exceptions::PyValueError::new_err(
             "Unknown fingerprint script",
         )),

@@ -464,225 +464,21 @@ class HardenedWebPage(QWebEnginePage):
         scripts.insert(script_obj)
 
     def inject_darkelf_letterboxing(self):
-        script = """
-        (() => {
-            if (window.__darkelf_letterboxing_applied) return;
-
-            try {
-                Object.defineProperty(window, "__darkelf_letterboxing_applied", {
-                    value: true,
-                    configurable: false,
-                    enumerable: false
-                });
-            } catch (e) {}
-
-            /*
-            * Darkelf screen normalization.
-            *
-            * Keep the reported physical screen stable while allowing Chromium
-            * to report the REAL viewport dimensions through innerWidth /
-            * innerHeight.
-            *
-            * This prevents contradictions such as:
-            *
-            * screen.width  = 1280
-            * innerWidth    = 1280
-            *
-            * while Chromium's actual viewport is 1440px wide.
-            */
-
-            const SCREEN_WIDTH  = 1440;
-            const SCREEN_HEIGHT = 900;
-
-            const applyPatch = (win) => {
-                try {
-                    if (!win || !win.screen) return;
-
-                    const safeDefine = (obj, key, getter) => {
-                        try {
-                            Object.defineProperty(obj, key, {
-                                get: getter,
-                                configurable: true,
-                                enumerable: true
-                            });
-                        } catch (e) {}
-                    };
-
-                    /*
-                    * ---------------------------------------------------------
-                    * Screen
-                    * ---------------------------------------------------------
-                    */
-
-                    safeDefine(
-                        win.screen,
-                        "width",
-                        () => SCREEN_WIDTH
-                    );
-
-                    safeDefine(
-                        win.screen,
-                        "height",
-                        () => SCREEN_HEIGHT
-                    );
-
-                    safeDefine(
-                        win.screen,
-                        "availWidth",
-                        () => SCREEN_WIDTH
-                    );
-
-                    safeDefine(
-                        win.screen,
-                        "availHeight",
-                        () => SCREEN_HEIGHT
-                    );
-
-                    /*
-                    * ---------------------------------------------------------
-                    * IMPORTANT:
-                    *
-                    * Do NOT override:
-                    *
-                    *     innerWidth
-                    *     innerHeight
-                    *
-                    * Chromium should expose the real viewport.
-                    * ---------------------------------------------------------
-                    */
-
-
-                    /*
-                    * outerWidth / outerHeight
-                    *
-                    * Keep them bounded by the normalized screen rather than
-                    * reporting a window larger than the screen.
-                    */
-
-                    safeDefine(
-                        win,
-                        "outerWidth",
-                        () => SCREEN_WIDTH
-                    );
-
-                    safeDefine(
-                        win,
-                        "outerHeight",
-                        () => SCREEN_HEIGHT
-                    );
-
-                } catch (e) {}
-            };
-
-
-            // Main browsing context
-            applyPatch(window);
-
-
-            /*
-            * QWebEngineScript already runs with subframes=True. Each iframe
-            * document therefore receives screen normalization directly.
-            * Avoid a permanent DOM-wide MutationObserver on busy pages.
-            */
-
-            console.log(
-                "[DarkelfAI] Screen normalization applied: " +
-                SCREEN_WIDTH + "x" + SCREEN_HEIGHT
-            );
-
-        })();
-        """
+        script = fingerprint_script("letterboxing")
 
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     # --- Inject WebRTC block, geo override, and canvas noise all at DocumentCreation ---
     def stealth_webrtc_block(self):
-        script = """
-        (() => {
-            const block = (target, key) => {
-                try {
-                    Object.defineProperty(target, key, {
-                        get: () => undefined,
-                        set: () => {},
-                        configurable: false
-                    });
-                    delete target[key];
-                } catch (e) {
-                    // Silently ignore expected errors (e.g. non-configurable)
-                }
-            };
-
-            const targets = [
-                [window, 'RTCPeerConnection'],
-                [window, 'webkitRTCPeerConnection'],
-                [window, 'mozRTCPeerConnection'],
-                [window, 'RTCDataChannel'],
-                [navigator, 'mozRTCPeerConnection'],
-                [navigator, 'mediaDevices']
-            ];
-
-            targets.forEach(([obj, key]) => block(obj, key));
-
-            // subframes=True applies the same WebRTC protection inside iframe
-            // documents directly, so no permanent DOM observer is needed.
-
-            console.log('[DarkelfAI] WebRTC APIs neutralized.');
-        })();
-        """
+        script = fingerprint_script("webrtc")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def block_webrtc_sdp_logging(self):
-        script = """
-        (function() {
-            if (!window.RTCPeerConnection) return;
-            const OriginalRTCPeerConnection = window.RTCPeerConnection;
-            window.RTCPeerConnection = function(...args) {
-                const pc = new OriginalRTCPeerConnection(...args);
-                const wrap = (method) => {
-                    if (pc[method]) {
-                        const original = pc[method].bind(pc);
-                        pc[method] = async function(...mArgs) {
-                            const result = await original(...mArgs);
-                            if (result && result.sdp) {
-                                result.sdp = result.sdp.replace(/(\\d{1,3}\\.){3}\\d{1,3}/g, "0.0.0.0");
-                                result.sdp = result.sdp.replace(/ice-ufrag:.+\\r\\n/g, '');
-                                result.sdp = result.sdp.replace(/ice-pwd:.+\\r\\n/g, '');
-                            }
-                            return result;
-                        };
-                    }
-                };
-                wrap("createOffer");
-                wrap("createAnswer");
-                return pc;
-            };
-        })();
-        """
+        script = fingerprint_script("webrtc_sdp")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_geolocation_override(self):
-        script = """
-        (function() {
-            // Completely remove navigator.geolocation
-            Object.defineProperty(navigator, "geolocation", {
-                get: function () {
-                    return undefined;
-                },
-                configurable: true
-            });
-
-            // Fake permissions API to return denied
-            if (navigator.permissions && navigator.permissions.query) {
-                const originalQuery = navigator.permissions.query;
-                navigator.permissions.query = function(parameters) {
-                    if (parameters.name === "geolocation") {
-                        return Promise.resolve({ state: "denied" });
-                    }
-                    return originalQuery(parameters);
-                };
-            }
-        })();
-        """
+        script = fingerprint_script("geolocation")
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_human_verification_detector(self):
@@ -691,103 +487,7 @@ class HardenedWebPage(QWebEnginePage):
         per-website allowlist. Detection only grants native canvas to the
         current first-party host for this Darkelf session.
         """
-        script = r"""
-        (() => {
-            if (window.__darkelfChallengeDetectorInstalled) return;
-            window.__darkelfChallengeDetectorInstalled = true;
-
-            const challengeHosts = [
-                "challenges.cloudflare.com",
-                "hcaptcha.com",
-                "recaptcha.net",
-                "arkoselabs.com",
-                "funcaptcha.com",
-                "awswaf.com",
-                "token.awswaf.com"
-            ];
-
-            function isChallengeURL(value) {
-                try {
-                    const u = new URL(value, location.href);
-                    const h = (u.hostname || "").toLowerCase();
-                    if (challengeHosts.some(d => h === d || h.endsWith("." + d))) {
-                        return true;
-                    }
-                    if ((h === "google.com" || h.endsWith(".google.com") ||
-                         h === "gstatic.com" || h.endsWith(".gstatic.com")) &&
-                        u.pathname.toLowerCase().includes("/recaptcha/")) {
-                        return true;
-                    }
-                    if (u.pathname.toLowerCase().includes("/cdn-cgi/challenge-platform/")) {
-                        return true;
-                    }
-                } catch (e) {}
-                return false;
-            }
-
-            let challengeObserver = null;
-            let challengeTimer = null;
-
-            function stopChallengeObserver() {
-                try {
-                    if (challengeObserver) {
-                        challengeObserver.disconnect();
-                        challengeObserver = null;
-                    }
-                } catch (e) {}
-                try {
-                    if (challengeTimer) {
-                        clearTimeout(challengeTimer);
-                        challengeTimer = null;
-                    }
-                } catch (e) {}
-            }
-
-            function report(value) {
-                if (!isChallengeURL(value)) return;
-                if (window.__darkelfChallengeReported) return;
-                window.__darkelfChallengeReported = true;
-                stopChallengeObserver();
-                console.warn("[DarkelfAI] HUMAN_VERIFICATION_DETECTED");
-            }
-
-            // The main document itself can be a provider challenge URL.
-            report(location.href);
-
-            function scan(root) {
-                try {
-                    if (root && root.querySelectorAll) {
-                        root.querySelectorAll("iframe[src],script[src]").forEach(
-                            el => report(el.src || el.getAttribute("src") || "")
-                        );
-                    }
-                } catch (e) {}
-            }
-
-            if (document.documentElement) scan(document);
-
-            if (!window.__darkelfChallengeReported) {
-                challengeObserver = new MutationObserver(mutations => {
-                    for (const mutation of mutations) {
-                        for (const node of mutation.addedNodes) {
-                            if (!node || node.nodeType !== 1) continue;
-                            if (node.tagName === "IFRAME" || node.tagName === "SCRIPT") {
-                                report(node.src || node.getAttribute("src") || "");
-                                if (window.__darkelfChallengeReported) return;
-                            }
-                            scan(node);
-                            if (window.__darkelfChallengeReported) return;
-                        }
-                    }
-                });
-                challengeObserver.observe(document, {childList: true, subtree: true});
-
-                // Challenge widgets normally appear during initial page setup.
-                // Stop watching a busy SPA after 15 seconds.
-                challengeTimer = setTimeout(stopChallengeObserver, 15000);
-            }
-        })();
-        """
+        script = fingerprint_script("human_verification")
         self.inject_script(
             script,
             injection_point=QWebEngineScript.DocumentCreation,
@@ -991,15 +691,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_resize_observer_suppressor(self):
-        suppressor_js = """
-        try {
-          new ResizeObserver(() => {}).observe(document.body);
-        } catch (e) {}
-        window.addEventListener("error", function(e) {
-          if (e && e.message && e.message.indexOf('ResizeObserver loop limit exceeded') > -1)
-            e.preventDefault();
-        }, true);
-        """
+        suppressor_js = fingerprint_script("resize_observer")
         self.inject_script(suppressor_js, name="__darkelf_resize_observer_patch__")
 
     def inject_hw_concurrency_spoof(self):
@@ -1067,44 +759,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_youtube_js_spoof(self):
-        script = """
-        (() => {
-            try {
-                const host = location.hostname || "";
-
-                const isYouTube =
-                    host.includes("youtube.com") ||
-                    host.includes("youtu.be") ||
-                    host.includes("ytimg.com") ||
-                    host.includes("googlevideo.com");
-
-                if (!isYouTube) return;
-
-                const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)";
-
-                Object.defineProperty(navigator, "userAgent", {
-                    get: () => UA,
-                    configurable: true
-                });
-
-                Object.defineProperty(navigator, "appVersion", {
-                    get: () => UA,
-                    configurable: true
-                });
-
-                Object.defineProperty(navigator, "platform", {
-                    get: () => "MacIntel",
-                    configurable: true
-                });
-
-                Object.defineProperty(navigator, "vendor", {
-                    get: () => "Apple Computer, Inc.",
-                    configurable: true
-                });
-
-            } catch(e) {}
-        })();
-        """
+        script = fingerprint_script("youtube_environment")
 
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 

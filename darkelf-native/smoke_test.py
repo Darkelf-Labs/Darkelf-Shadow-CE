@@ -552,3 +552,15 @@ finally:
         else:
             os.environ[key] = value
 print("Native 4.6.2 startup policy checks passed")
+
+
+# Native privacy migration: exact source parity.
+import hashlib as _privacy_hashlib
+import darkelf_native as _privacy_native
+
+_privacy_expected = {'letterboxing': '540704b76e9c856b1f2631c8fd0afaa6846c7b24d0bf956a0d147b9da92c3114', 'webrtc': 'b12201a6ad45117b7b1ba291b5a1869ad789a878a17e65b43d58b8e2518e0dea', 'webrtc_sdp': '53cbad2e9c3110710517c6b2bb5852d504b0b1f14bdf9642f38f6dea70db711f', 'geolocation': '901fd4cca4ab7195860a0979d6d91e06560b5816a6da0d58bad1069d6e36249f', 'human_verification': '78d143e42dd82a7b2517c3ea52f264741325f0be7efb4631cf1a5815289c74ba', 'resize_observer': '23cc6f24d0d02a9b1a0c5016cc5e43a4ab38d4a159ce9607539b2bcbc65362a6', 'youtube_environment': '1dce59beeaad370dda1e66aeb84f41f594a5dc94c59eeb62366efdbc3bc20bc0'}
+for _kind, _expected in _privacy_expected.items():
+    _actual = _privacy_hashlib.sha256(
+        _privacy_native.fingerprint_script(_kind).encode('utf-8')
+    ).hexdigest()
+    assert _actual == _expected, f'Privacy script changed: {_kind}'
