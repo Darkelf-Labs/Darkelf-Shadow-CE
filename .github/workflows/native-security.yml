@@ -12,13 +12,16 @@ permissions:
 
 jobs:
   change-scope:
-    name: Detect README-only change
+    name: Detect changes and reusable validation
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      tree: ${{ steps.reuse.outputs.tree }}
+      reuse_run: ${{ steps.reuse.outputs.reuse_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,9 +60,105 @@ jobs:
               )
           CHECK
 
+      - name: Find completed validation for the identical source tree
+        id: reuse
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_PATH: .github/workflows/native-security.yml
+          PROOF_PREFIX: darkelf-native-security-pass
+          EXPECTED_JOBS: '["Clang, ASan and UBSan (ARM64)","Record native security validation evidence"]'
+        shell: bash
+        run: |
+          python3 - <<'CHECK'
+          import json
+          import os
+          import subprocess
+          import urllib.parse
+          import urllib.request
+
+          tree = subprocess.check_output(
+              ["git", "rev-parse", "HEAD^{tree}"], text=True
+          ).strip()
+          prefix = os.environ["PROOF_PREFIX"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          current_run = os.environ["GITHUB_RUN_ID"]
+          event = os.environ["GITHUB_EVENT_NAME"]
+          opposite = "pull_request" if event == "push" else "push"
+          expected = set(json.loads(os.environ["EXPECTED_JOBS"]))
+          artifact_name = f"{prefix}-{tree}"
+          reuse_run = ""
+
+          def api(path):
+              url = f"{os.environ['GITHUB_API_URL']}/repos/{repo}/{path}"
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=10) as response:
+                  return json.load(response)
+
+          try:
+              query = urllib.parse.urlencode(
+                  {"name": artifact_name, "per_page": 100}
+              )
+              artifacts = api(f"actions/artifacts?{query}")["artifacts"]
+              seen = set()
+              for artifact in artifacts:
+                  if artifact["name"] != artifact_name or artifact["expired"]:
+                      continue
+                  run_id = str((artifact.get("workflow_run") or {}).get("id", ""))
+                  if not run_id.isdecimal() or run_id == current_run or run_id in seen:
+                      continue
+                  seen.add(run_id)
+                  run = api(f"actions/runs/{run_id}")
+                  if (
+                      run["status"] != "completed"
+                      or run["conclusion"] != "success"
+                      or run["event"] != opposite
+                      or (run.get("head_commit") or {}).get("tree_id") != tree
+                      or (run.get("head_repository") or {}).get("full_name") != repo
+                      or (run.get("repository") or {}).get("full_name") != repo
+                      or run["path"].split("@", 1)[0] != os.environ["WORKFLOW_PATH"]
+                      or (opposite == "push" and run["head_branch"] != "main")
+                  ):
+                      continue
+                  jobs = api(
+                      f"actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+                  )["jobs"]
+                  passed = {
+                      job["name"] for job in jobs
+                      if job["status"] == "completed" and job["conclusion"] == "success"
+                  }
+                  if expected <= passed:
+                      reuse_run = run_id
+                      break
+          except Exception as exc:
+              print(f"Validation lookup unavailable; running full tests: {exc}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"tree={tree}", file=output)
+              print(f"reuse_run={reuse_run}", file=output)
+
+          if reuse_run:
+              print(f"Reusing successful {opposite} validation from run {reuse_run}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(
+                      f"Identical Git tree `{tree}` validated by "
+                      f"[run {reuse_run}]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{reuse_run}).",
+                      file=summary,
+                  )
+          else:
+              print("No matching completed full validation; running native tests.")
+          CHECK
+
   native-security:
     needs: change-scope
-    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) }}
     name: Clang, ASan and UBSan (ARM64)
     runs-on: macos-26
     timeout-minutes: 45
@@ -253,3 +352,28 @@ jobs:
           path: security-reports/
           if-no-files-found: warn
           retention-days: 30
+
+  record-validation:
+    name: Record native security validation evidence
+    needs: [change-scope, native-security]
+    if: ${{ !cancelled() && needs.change-scope.result == 'success' && needs.native-security.result == 'success' && needs.change-scope.outputs.tree != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Record validated tree
+        env:
+          TREE: ${{ needs.change-scope.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$TREE" > "$RUNNER_TEMP/validated-tree.txt"
+
+      - name: Upload successful validation evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: darkelf-native-security-pass-${{ needs.change-scope.outputs.tree }}
+          path: ${{ runner.temp }}/validated-tree.txt
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
