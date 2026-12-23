@@ -7,10 +7,16 @@ on:
     branches: [main]
   release:
     types: [published]
+  schedule:
+    - cron: "17 3 * * 0"
   workflow_dispatch:
     inputs:
+      build_only:
+        description: Build and test main wheels without publishing anything
+        type: boolean
+        default: false
       recover_run_id:
-        description: Successful main CI run ID for release recovery
+        description: Successful main push or build-only run ID for release recovery
         type: string
         default: ''
       publish_qt:
@@ -84,91 +90,11 @@ jobs:
           EXPECTED_JOBS: '["Native Rust wheel tests (macos-arm64)","Native Rust wheel tests (windows-x64)","Native Rust wheel tests (linux-x64)","Native Rust wheel tests (linux-arm64)","Record native wheel validation evidence"]'
         shell: bash
         run: |
-          python3 - <<'CHECK'
-          import json
-          import os
-          import subprocess
-          import urllib.parse
-          import urllib.request
-
-          tree = subprocess.check_output(
-              ["git", "rev-parse", "HEAD^{tree}"], text=True
-          ).strip()
-          prefix = os.environ["PROOF_PREFIX"]
-          repo = os.environ["GITHUB_REPOSITORY"]
-          current_run = os.environ["GITHUB_RUN_ID"]
-          event = os.environ["GITHUB_EVENT_NAME"]
-          opposite = "pull_request" if event == "push" else "push"
-          expected = set(json.loads(os.environ["EXPECTED_JOBS"]))
-          artifact_name = f"{prefix}-{tree}"
-          reuse_run = ""
-
-          def api(path):
-              url = f"{os.environ['GITHUB_API_URL']}/repos/{repo}/{path}"
-              request = urllib.request.Request(
-                  url,
-                  headers={
-                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-                      "Accept": "application/vnd.github+json",
-                      "X-GitHub-Api-Version": "2022-11-28",
-                  },
-              )
-              with urllib.request.urlopen(request, timeout=10) as response:
-                  return json.load(response)
-
-          try:
-              query = urllib.parse.urlencode(
-                  {"name": artifact_name, "per_page": 100}
-              )
-              artifacts = api(f"actions/artifacts?{query}")["artifacts"]
-              seen = set()
-              for artifact in artifacts:
-                  if artifact["name"] != artifact_name or artifact["expired"]:
-                      continue
-                  run_id = str((artifact.get("workflow_run") or {}).get("id", ""))
-                  if not run_id.isdecimal() or run_id == current_run or run_id in seen:
-                      continue
-                  seen.add(run_id)
-                  run = api(f"actions/runs/{run_id}")
-                  if (
-                      run["status"] != "completed"
-                      or run["conclusion"] != "success"
-                      or run["event"] != opposite
-                      or (run.get("head_commit") or {}).get("tree_id") != tree
-                      or (run.get("head_repository") or {}).get("full_name") != repo
-                      or (run.get("repository") or {}).get("full_name") != repo
-                      or run["path"].split("@", 1)[0] != os.environ["WORKFLOW_PATH"]
-                      or (opposite == "push" and run["head_branch"] != "main")
-                  ):
-                      continue
-                  jobs = api(
-                      f"actions/runs/{run_id}/jobs?filter=latest&per_page=100"
-                  )["jobs"]
-                  passed = {
-                      job["name"] for job in jobs
-                      if job["status"] == "completed" and job["conclusion"] == "success"
-                  }
-                  if expected <= passed:
-                      reuse_run = run_id
-                      break
-          except Exception as exc:
-              print(f"Validation lookup unavailable; running full tests: {exc}")
-
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print(f"tree={tree}", file=output)
-              print(f"reuse_run={reuse_run}", file=output)
-
-          if reuse_run:
-              print(f"Reusing successful {opposite} validation from run {reuse_run}")
-              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-                  print(
-                      f"Identical Git tree `{tree}` validated by "
-                      f"[run {reuse_run}]({os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{reuse_run}).",
-                      file=summary,
-                  )
-          else:
-              print("No matching completed full validation; running native tests.")
-          CHECK
+          # A killed lookup must never authorize skipping native validation.
+          if ! timeout --kill-after=5s 45s python3 .github/ci/validation.py; then
+            printf 'tree=%s\nreuse_run=\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+            echo "Validation lookup timed out or failed; running full tests."
+          fi
 
   lint-build:
     runs-on: ubuntu-24.04
@@ -181,8 +107,22 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
-      - name: Verify release source for manual publication
+      - name: Validate manual run mode
         if: github.event_name == 'workflow_dispatch'
+        env:
+          BUILD_ONLY: ${{ inputs.build_only }}
+          RECOVER_RUN_ID: ${{ inputs.recover_run_id }}
+          PUBLISH_QT: ${{ inputs.publish_qt }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          if [[ "$BUILD_ONLY" == true ]]; then
+            test -z "$RECOVER_RUN_ID"
+            test "$PUBLISH_QT" = false
+          fi
+
+      - name: Verify release source for manual publication
+        if: github.event_name == 'workflow_dispatch' && !inputs.build_only
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
@@ -191,7 +131,9 @@ jobs:
           git diff --exit-code refs/tags/v7.5.9 "$GITHUB_SHA" -- . \
             ':(exclude).github/workflows/python-app.yml' \
             ':(exclude).github/workflows/cross-platform-preview.yml' \
-            ':(exclude).github/workflows/native-security.yml'
+            ':(exclude).github/workflows/native-security.yml' \
+            ':(exclude).github/ci/validation.py' \
+            ':(exclude).github/ci/test_validation.py'
 
       - name: Install validation tools
         run: |
@@ -240,6 +182,9 @@ jobs:
           print("Native:", native["version"])
           PY
 
+      - name: Test CI validation and recovery logic
+        run: python -m unittest discover -s .github/ci -p "test_validation.py"
+
       - name: Ruff validation
         run: |
           ruff check .
@@ -264,7 +209,7 @@ jobs:
 
   native-build:
     needs: change-scope
-    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && github.event_name != 'workflow_dispatch' }}
+    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && (github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.build_only && inputs.recover_run_id == '' && !inputs.publish_qt)) }}
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
@@ -422,6 +367,15 @@ jobs:
           path: darkelf-native/wheelhouse/*.whl
           if-no-files-found: error
 
+  recovery-build-confirmation:
+    name: Confirm recovery wheels built (no publication)
+    needs: [lint-build, native-build]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.build_only && inputs.recover_run_id == '' && !inputs.publish_qt && needs.lint-build.result == 'success' && needs.native-build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: echo "All four native wheels built and tested; no publication requested."
+
   record-validation:
     name: Record native wheel validation evidence
     needs: [change-scope, native-build]
@@ -510,7 +464,7 @@ jobs:
   release-provenance:
     name: Native Release Build Provenance
     needs: [lint-build, native-build]
-    if: ${{ always() && !cancelled() && needs.lint-build.result == 'success' && ((github.event_name == 'release' && needs.native-build.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
+    if: ${{ always() && !cancelled() && needs.lint-build.result == 'success' && ((github.event_name == 'release' && needs.native-build.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.build_only && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
     runs-on: ubuntu-24.04
 
     permissions:
@@ -531,16 +485,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.recover_run_id }}
         run: |
-          set -euo pipefail
-          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
-            jq -e --arg sha "$GITHUB_SHA" '
-              .head_sha == $sha and
-              .head_branch == "main" and
-              .event == "push" and
-              .conclusion == "success" and
-              (.path | split("@")[0]) == ".github/workflows/python-app.yml"
-            '
+          timeout --kill-after=5s 45s python3 .github/ci/validation.py recovery
 
       - name: Download recovery native wheels
         if: github.event_name == 'workflow_dispatch'
@@ -650,7 +595,7 @@ jobs:
   publish-release-provenance:
     name: Publish Verified Release Provenance
     needs: release-provenance
-    if: ${{ always() && !cancelled() && needs.release-provenance.result == 'success' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
+    if: ${{ always() && !cancelled() && needs.release-provenance.result == 'success' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.build_only && github.ref == 'refs/heads/main' && inputs.recover_run_id != '')) }}
     runs-on: ubuntu-24.04
 
     permissions:
@@ -706,7 +651,7 @@ jobs:
   publish:
     name: Publish browser to PyPI
     needs: [lint-build, publish-qt, publish-native]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && needs.publish-native.result == 'success' && (needs.publish-qt.result == 'success' || (!inputs.publish_qt && needs.publish-qt.result == 'skipped')) }}
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.build_only && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && needs.publish-native.result == 'success' && (needs.publish-qt.result == 'success' || (!inputs.publish_qt && needs.publish-qt.result == 'skipped')) }}
     runs-on: ubuntu-24.04
 
     permissions:
@@ -753,7 +698,7 @@ jobs:
   publish-native:
     name: Publish verified native wheels to PyPI
     needs: [lint-build, publish-release-provenance]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && (needs.publish-release-provenance.result == 'success' || (inputs.recover_run_id == '' && needs.publish-release-provenance.result == 'skipped')) }}
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.build_only && github.ref == 'refs/heads/main' && needs.lint-build.result == 'success' && (needs.publish-release-provenance.result == 'success' || (inputs.recover_run_id == '' && needs.publish-release-provenance.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -788,7 +733,7 @@ jobs:
   publish-qt:
     name: Publish Qt bridge wheels to PyPI
     needs: [lint-build]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_qt
+    if: github.event_name == 'workflow_dispatch' && !inputs.build_only && github.ref == 'refs/heads/main' && inputs.publish_qt
     runs-on: ubuntu-24.04
 
     permissions:
