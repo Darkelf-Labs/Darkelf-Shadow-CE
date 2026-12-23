@@ -68,9 +68,16 @@ jobs:
               check=False,
           )
 
+          changed = set(result.stdout.split(b"\0")) - {b""}
+          allowed_docs = {
+              b"README.md",
+              b"CONTRIBUTING.md",
+              b"CODE_REVIEW.md",
+          }
           docs_only = (
               result.returncode == 0
-              and result.stdout == b"README.md\0"
+              and bool(changed)
+              and changed <= allowed_docs
           )
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -215,6 +222,7 @@ jobs:
 
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - platform: macos-arm64
