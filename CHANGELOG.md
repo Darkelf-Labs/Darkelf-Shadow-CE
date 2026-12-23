@@ -1,5 +1,16 @@
 # Darkelf Shadow CE Changelog
 
+## 7.5.10
+
+- Updated mandatory Darkelf Native Rust backend to 6.0.3.
+- Completed source copyright and SPDX attribution.
+- Preserved embedded JavaScript and HTML runtime parity.
+- Added source-notice regression testing.
+- Strengthened CI validation and release provenance.
+- Optimized native CI parallel execution.
+- Separated cross-platform previews from routine pull requests.
+- Retained Qt 6.12.1 and Chromium 140.0.7339.264.
+
 ## 7.5.9
 
 - Updated browser candidate source and Native 6.0.2.

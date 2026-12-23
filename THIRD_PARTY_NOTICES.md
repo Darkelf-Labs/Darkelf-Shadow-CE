@@ -1,6 +1,6 @@
 # Darkelf Shadow CE — Third-Party Notices
 
-**Release:** 7.5.9
+**Release:** 7.5.10
 
 Darkelf Shadow CE is licensed under LGPL-3.0-only. Third-party components retain their own copyrights, licenses and attribution requirements.
 
@@ -24,12 +24,12 @@ CPython 3.14 (release build environment reported 3.14.10). Copyright © Python S
 
 ## Native Rust filtering engine
 
-Darkelf Native 6.0.2 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
+Darkelf Native 6.0.3 (`darkelf_native` module), Rust edition 2024, provides mandatory native downloading, compilation, network and cosmetic filtering and unified request evaluation. The original extension is LGPL-3.0-only. Third-party crates retain their own licenses. PyO3 is MIT OR Apache-2.0; Aho-Corasick is MIT OR Unlicense. See https://pyo3.rs/ and https://github.com/BurntSushi/aho-corasick.
 
 ### Rust dependency inventory
 
 Generated from the repository Cargo.lock for Darkelf
-Native 6.0.2.
+Native 6.0.3.
 
 This inventory includes platform-specific, transitive
 and build dependencies. Not all listed crates are
