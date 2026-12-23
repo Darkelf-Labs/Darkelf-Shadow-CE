@@ -89,7 +89,7 @@ jobs:
     needs: change-scope
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) }}
     name: Clang, ASan and UBSan (ARM64)
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
