@@ -1,11 +1,20 @@
 name: Cross-platform preview (no publication)
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 0"
+  release:
+    types: [published]
   push:
-    branches: [preview/7.5.9]
-  pull_request:
+    branches:
+      - 'preview/**'
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   change-scope:
     name: Detect documentation-only changes
@@ -65,7 +74,7 @@ jobs:
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
           - runner: macos-26
