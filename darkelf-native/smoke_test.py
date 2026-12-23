@@ -590,3 +590,29 @@ for _seed, _trusted, _session, _expected in _canvas_cases:
         _result.encode('utf-8')
     ).hexdigest() == _expected
 print('Native canvas generation parity passed')
+
+
+# Native iframe and global UA exact-source parity.
+import hashlib as _phase2_hashlib
+import darkelf_native as _phase2_native
+
+_iframe_cases = [('MacIntel', '6c8251bcd3f5ddda0fdfc26a1b7e85dba06d709ba152d9f807ff466aac119eec'), ('Win32', '0c795482a941a5d290c7e1709cd228d613c274fa5f71031195b210140c7dcdda'), ('Linux x86_64', '64b8572367ef06dd7f54fd775f83d0be7a7b429de8e623efba660a40b55620ce'), ('Linux aarch64', '5dc83dfe985d36d9133b7a1591879ac175c3986cb5d4b2fc6a6c8352cb8529bc'), ('Linux', '227b4479586a5929a2f5c8a3825b2800ccda7042a6cd0eccdb509cf64e8f4940'), ('Unicode-例-😀-"\\', '2bc56ebfed0f42ea6eb2bca099013f4a853988d35b1c89cfbcfce6261f4e54b1')]
+
+for _platform, _expected in _iframe_cases:
+    _script = _phase2_native.privacy_iframe_script(_platform)
+    assert _phase2_hashlib.sha256(
+        _script.encode("utf-8")
+    ).hexdigest() == _expected
+
+print("Native iframe harmonization parity passed")
+
+_ua_cases = [('Darwin', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '07dbeb45e3aa0747e95040133424ae75cd2d761c3a73bb62f72711ec48a2faa1'), ('Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '1914da4f541a34f27ba1cfbc6d74e1e76edcff8a4c74af298e94a09eea057c9f'), ('Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '60c53bfd68d66e53f3461ddfe558576bb7d3fa56e78fb4bca51b1d78b7feb2bb'), ('FreeBSD', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '60c53bfd68d66e53f3461ddfe558576bb7d3fa56e78fb4bca51b1d78b7feb2bb'), ('OpenBSD', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '60c53bfd68d66e53f3461ddfe558576bb7d3fa56e78fb4bca51b1d78b7feb2bb'), ('', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', '60c53bfd68d66e53f3461ddfe558576bb7d3fa56e78fb4bca51b1d78b7feb2bb')]
+
+for _system, _expected_ua, _expected_hash in _ua_cases:
+    _ua, _script = _phase2_native.privacy_global_ua_script(_system)
+    assert _ua == _expected_ua
+    assert _phase2_hashlib.sha256(
+        _script.encode("utf-8")
+    ).hexdigest() == _expected_hash
+
+print("Native global user-agent parity passed")

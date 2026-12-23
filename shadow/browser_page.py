@@ -14,6 +14,8 @@ from darkelf_native import (
     fingerprint_script,
     privacy_guard_script,
     privacy_canvas_script,
+    privacy_iframe_script,
+    privacy_global_ua_script,
 )
 
 from shadow.browser_icons import detect_nav_platform
@@ -505,59 +507,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_iframe_environment_harmonizer(self):
-        spoof = {
-            "platform": detect_nav_platform(),
-            "vendor": "Google Inc.",
-            "userAgent": None,
-            "deviceMemory": None,
-            "languages": ["en-US", "en"],
-            "language": "en-US",
-            "maxTouchPoints": 0,
-        }
-
-        js = f"""
-        (() => {{
-          if (window.__darkelf_iframe_harmonizer) return;
-          window.__darkelf_iframe_harmonizer = true;
-
-          const SPOOF = {json.dumps(spoof)};
-          try {{ SPOOF.userAgent = navigator.userAgent; }} catch(e) {{}}
-
-          function def(obj, prop, getter) {{
-            try {{
-              Object.defineProperty(obj, prop, {{
-                get: getter,
-                configurable: true
-              }});
-            }} catch(e) {{}}
-          }}
-
-          function applyToWindow(w) {{
-            if (!w || w.__darkelf_spoofed) return;
-
-            try {{ w.__darkelf_spoofed = true; }} catch(e) {{}}
-
-            try {{
-              const nav = w.navigator;
-              if (!nav) return;
-
-              const proto = Object.getPrototypeOf(nav);
-
-              def(proto,"platform",() => SPOOF.platform);
-              def(proto,"vendor",() => SPOOF.vendor);
-              def(proto,"userAgent",() => SPOOF.userAgent);
-              def(proto,"deviceMemory",() => SPOOF.deviceMemory);
-              def(proto,"languages",() => SPOOF.languages.slice());
-              def(proto,"language",() => SPOOF.language);
-              def(proto,"maxTouchPoints",() => SPOOF.maxTouchPoints);
-
-            }} catch(e) {{}}
-          }}
-
-          applyToWindow(window);
-
-        }})();
-        """
+        js = privacy_iframe_script(detect_nav_platform())
         self.inject_script(js, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_stealth_chrome_environment(self):
@@ -570,53 +520,10 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_global_chrome_spoof(self):
-        system = platform.system()
-
-        if system == "Darwin":
-            platform_part = "Macintosh; Intel Mac OS X 10_15_7"
-
-        elif system == "Windows":
-            platform_part = "Windows NT 10.0; Win64; x64"
-
-        elif system == "Linux":
-            platform_part = "X11; Linux x86_64"
-
-        else:
-            platform_part = "X11; Linux x86_64"
-
-        chrome_ua = f"Mozilla/5.0 ({platform_part}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
-
-        # IMPORTANT:
+        chrome_ua, script = privacy_global_ua_script(
+            platform.system()
+        )
         self.profile().setHttpUserAgent(chrome_ua)
-
-        script = f"""
-        (() => {{
-            try {{
-                const UA = "{chrome_ua}";
-
-                Object.defineProperty(navigator, "userAgent", {{
-                    get: () => UA,
-                    configurable: true
-                }});
-
-                Object.defineProperty(navigator, "appVersion", {{
-                    get: () => UA,
-                    configurable: true
-                }});
-
-                Object.defineProperty(navigator, "vendor", {{
-                    get: () => "Google Inc.",
-                    configurable: true
-                }});
-
-                Object.defineProperty(navigator, "platform", {{
-                    get: () => "{platform_part}",
-                    configurable: true
-                }});
-
-            }} catch(e) {{}}
-        }})();
-        """
 
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 

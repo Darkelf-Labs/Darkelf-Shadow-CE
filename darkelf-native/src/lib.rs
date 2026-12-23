@@ -178,6 +178,8 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(fingerprint::fingerprint_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_iframe_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_global_ua_script, m)?)?;
     m.add_function(wrap_pyfunction!(fingerprint::privacy_canvas_script, m)?)?;
     m.add_function(wrap_pyfunction!(fingerprint::privacy_guard_script, m)?)?;
     m.add_function(wrap_pyfunction!(video_adblock::video_adblock_script, m)?)?;
