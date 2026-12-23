@@ -25,6 +25,52 @@ env:
   PYTHON_VERSION: "3.14"
 
 jobs:
+  change-scope:
+    name: Detect README-only change
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed files
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          python3 - <<'CHECK'
+          import os
+          import subprocess
+
+          result = subprocess.run(
+              [
+                  "git", "diff", "--name-only",
+                  "--no-renames", "-z",
+                  os.environ["BASE_SHA"], "HEAD", "--"
+              ],
+              stdout=subprocess.PIPE,
+              check=False,
+          )
+
+          docs_only = (
+              result.returncode == 0
+              and result.stdout == b"README.md\0"
+          )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(
+                  f"docs_only={str(docs_only).lower()}",
+                  file=output,
+              )
+          CHECK
+
   lint-build:
     runs-on: ubuntu-24.04
 
@@ -118,7 +164,8 @@ jobs:
           test -f darkelf-native/cpp/qt_ui_bridge.cpp
 
   native-build:
-    if: github.event_name != 'workflow_dispatch'
+    needs: change-scope
+    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') && github.event_name != 'workflow_dispatch' }}
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
@@ -278,7 +325,7 @@ jobs:
 
   automated-code-review:
     name: Darkelf Automated Code Review
-    needs: [lint-build, native-build]
+    needs: [change-scope, lint-build, native-build]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -290,18 +337,25 @@ jobs:
         env:
           LINT_RESULT: ${{ needs.lint-build.result }}
           NATIVE_RESULT: ${{ needs.native-build.result }}
+          SCOPE_RESULT: ${{ needs.change-scope.result }}
+          DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
         run: |
           set -euo pipefail
           printf '### Automated Code Review\n\n- Application validation: %s\n- Native Rust matrix: %s\n' \
             "$LINT_RESULT" "$NATIVE_RESULT" >> "$GITHUB_STEP_SUMMARY"
 
           test "$LINT_RESULT" = success
-          test "$NATIVE_RESULT" = success
+          if [[ "$NATIVE_RESULT" == skipped ]]; then
+            test "$SCOPE_RESULT" = success
+            test "$DOCS_ONLY" = true
+          else
+            test "$NATIVE_RESULT" = success
+          fi
 
 
   ci-tests:
     name: Required CI Tests
-    needs: [lint-build, native-build]
+    needs: [change-scope, lint-build, native-build]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions: {}
@@ -311,10 +365,17 @@ jobs:
         env:
           APP_RESULT: ${{ needs.lint-build.result }}
           NATIVE_RESULT: ${{ needs.native-build.result }}
+          SCOPE_RESULT: ${{ needs.change-scope.result }}
+          DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
         run: |
           set -euo pipefail
           test "$APP_RESULT" = success
-          test "$NATIVE_RESULT" = success
+          if [[ "$NATIVE_RESULT" == skipped ]]; then
+            test "$SCOPE_RESULT" = success
+            test "$DOCS_ONLY" = true
+          else
+            test "$NATIVE_RESULT" = success
+          fi
 
   release-provenance:
     name: Native Release Build Provenance

@@ -7,7 +7,55 @@ on:
 permissions:
   contents: read
 jobs:
+  change-scope:
+    name: Detect README-only change
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed files
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          python3 - <<'CHECK'
+          import os
+          import subprocess
+
+          result = subprocess.run(
+              [
+                  "git", "diff", "--name-only",
+                  "--no-renames", "-z",
+                  os.environ["BASE_SHA"], "HEAD", "--"
+              ],
+              stdout=subprocess.PIPE,
+              check=False,
+          )
+
+          docs_only = (
+              result.returncode == 0
+              and result.stdout == b"README.md\0"
+          )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(
+                  f"docs_only={str(docs_only).lower()}",
+                  file=output,
+              )
+          CHECK
+
   preview:
+    needs: change-scope
+    if: ${{ !cancelled() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
     strategy:
       fail-fast: false
       matrix:
