@@ -575,3 +575,18 @@ for _domains, _script, _expected in _guard_cases:
     _result = _guard_native.privacy_guard_script(_script, _domains)
     assert _guard_hashlib.sha256(_result.encode('utf-8')).hexdigest() == _expected
 print('Native compatibility guard parity passed')
+
+
+# Native canvas generation: exact source parity.
+import hashlib as _canvas_hashlib
+import darkelf_native as _canvas_native
+
+_canvas_cases = [(0, [], [], '577249a612a9fa2efcbdb3ba19f92d2d89d1d4d5e283610d54105fe38bfb8606'), (1, ['github.com'], [], 'fc2811ad679f9ff30fd8a391a01d2de8266e954de7fbd1fda381d6b85bb0641a'), (42, ['github.com', 'apple.com'], ['example.com'], 'a8bdeef2a297cbff3b0f58432922483d534e505842ecf6f399bc016d2f1b8777'), (4294967295, ['google.com'], ['test.example'], '9969395ae8eb5bb0cc89fda2182b2afe58590f5d910de2d8d04521e23d32f8d7'), (2147483648, ['z.example', 'a.example'], [], 'e22b4fb6bbe6914f16cecab21ebcadf7c281a4de964bc2a512278a8d47b29da0'), (123456789, ['github.com', 'github.com'], ['example.com'], '879a7d840fdad7bd015548464cd8fc2e99ae3722b50c2d9eec3d5fbe07ab49d8'), (999, ['é.example', '例.example'], ['😀.example'], '8a1526ed8190fb4951870edbb766b0c0bdca2335ea36fdbb498425eb438f64c1'), (100, ['quote".example'], ['back\\slash.example'], '4395f7fff79a8771dd1a6369646bf8e476d7466246119a87a5897ec97556026e'), (200, [], ['a.example', 'a.example'], 'e7af462abd856f07a584801af11e7addb6c773d9c5446d2c0f728bbcd31cc689'), (300, ['github.com'], ['github.com', 'example.com'], 'f15dd8a70ac11545d871daeb7a4d03045b620d64c9ba14cea50b0e30bd3c4111')]
+for _seed, _trusted, _session, _expected in _canvas_cases:
+    _result = _canvas_native.privacy_canvas_script(
+        _seed, _trusted, _session
+    )
+    assert _canvas_hashlib.sha256(
+        _result.encode('utf-8')
+    ).hexdigest() == _expected
+print('Native canvas generation parity passed')

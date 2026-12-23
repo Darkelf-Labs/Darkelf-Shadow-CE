@@ -13,6 +13,7 @@ from darkelf_native import (
     canvas_trusted_domains,
     fingerprint_script,
     privacy_guard_script,
+    privacy_canvas_script,
 )
 
 from shadow.browser_icons import detect_nav_platform
@@ -467,177 +468,11 @@ class HardenedWebPage(QWebEnginePage):
         )
 
     def inject_canvas_protection(self):
-        script = f"""
-        (() => {{
-            // Install once per JS world/document to prevent repeated attempts
-            // to redefine non-configurable canvas methods.
-            if (window.__darkelf_canvas_protection_installed) return;
-            try {{
-                Object.defineProperty(window, "__darkelf_canvas_protection_installed", {{
-                    value: true, configurable: false, enumerable: false
-                }});
-            }} catch (e) {{
-                if (window.__darkelf_canvas_protection_installed) return;
-                window.__darkelf_canvas_protection_installed = true;
-            }}
-
-            // Trusted sites receive normal/native canvas behavior.
-            const trustedDomains = {json.dumps(sorted(set(self.CANVAS_TRUSTED_DOMAINS)))};
-            const currentHost = (location.hostname || "").toLowerCase().replace(/\\.$/, "");
-            const isTrusted = trustedDomains.some(
-                d => currentHost === d || currentHost.endsWith("." + d)
-            );
-            const sessionTrustedHosts = {json.dumps(sorted(self._canvas_session_trusted))};
-            if (isTrusted || sessionTrustedHosts.includes(currentHost)) {{
-                console.log("[DarkelfAI] Canvas JS protection bypassed for TRUSTED site: " + currentHost);
-                return;
-            }}
-
-            // Per-tab random seed, provided by Python
-            const tabSeed = {self._canvas_seed};
-
-            // Per-domain hash
-            function hashString(str) {{
-                let h = 2166136261;
-                for (let i = 0; i < str.length; i++) {{
-                    h ^= str.charCodeAt(i);
-                    h = Math.imul(h, 16777619);
-                }}
-                return h >>> 0;
-            }}
-            const domainHash = hashString(location.hostname);
-
-            // FINAL seed is combination of tabSeed and domainHash
-            const seed = tabSeed ^ domainHash;
-
-            function pixelNoise(seed, index) {{
-                let x = seed ^ index;
-                x = Math.imul(x ^ (x >>> 15), 0x85ebca6b);
-                x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
-                x = x ^ (x >>> 16);
-                return (x & 0xff);
-            }}
-
-            function applyNoise(imageData) {{
-                const data = imageData.data;
-                for (let i = 0; i < data.length; i++) {{
-                    const n = (pixelNoise(seed, i) % 12) - 4;
-                    data[i] = Math.min(255, Math.max(0, data[i] + n));
-                }}
-            }}
-
-            function cloneImageData(ctx, src) {{
-                const copy = ctx.createImageData(src.width, src.height);
-                copy.data.set(src.data);
-                return copy;
-            }}
-
-            function reportReadback(method) {{
-                try {{
-                    const key = "__darkelf_canvas_reported_" + method;
-                    if (!window[key]) {{
-                        window[key] = true;
-                        console.warn("[DarkelfAI] CANVAS_READBACK_ATTEMPT:" + method + ":" + currentHost);
-                    }}
-                }} catch (e) {{}}
-            }}
-
-            function safePatch(proto, method, wrapper) {{
-                try {{
-                    if (!proto || typeof proto[method] !== "function") return false;
-                    const marker = "__darkelf_canvas_" + method + "_patched";
-                    if (proto[marker]) return true;
-
-                    const desc = Object.getOwnPropertyDescriptor(proto, method);
-                    if (desc && desc.configurable === false) return false;
-
-                    const original = proto[method];
-                    Object.defineProperty(proto, method, {{
-                        value: wrapper(original),
-                        configurable: false,
-                        writable: false
-                    }});
-                    try {{
-                        Object.defineProperty(proto, marker, {{
-                            value: true, configurable: false, enumerable: false
-                        }});
-                    }} catch (e) {{}}
-                    return true;
-                }} catch (e) {{
-                    return false;
-                }}
-            }}
-
-            // ---- Patch toDataURL ----
-            safePatch(HTMLCanvasElement.prototype, 'toDataURL', function(original) {{
-                return function() {{
-                    reportReadback('toDataURL');
-                    try {{
-                        const ctx = this.getContext('2d');
-                        if (!ctx) return original.apply(this, arguments);
-
-                        const w = this.width;
-                        const h = this.height;
-                        if (!w || !h) return original.apply(this, arguments);
-
-                        const originalData = ctx.getImageData(0, 0, w, h);
-                        const modifiedData = cloneImageData(ctx, originalData);
-        
-                        applyNoise(modifiedData);
-                        ctx.putImageData(modifiedData, 0, 0);
-
-                        const result = original.apply(this, arguments);
-
-                        ctx.putImageData(originalData, 0, 0);
-
-                        return result;
-                    }} catch (e) {{
-                        return original.apply(this, arguments);
-                    }}
-                }};
-            }});
-
-            // ---- Patch toBlob ----
-            safePatch(HTMLCanvasElement.prototype, 'toBlob', function(original) {{
-                return function(callback, type, quality) {{
-                    reportReadback('toBlob');
-                    try {{
-                        const ctx = this.getContext('2d');
-                        if (!ctx) return original.apply(this, arguments);
-
-                        const w = this.width;
-                        const h = this.height;
-                        if (!w || !h) return original.apply(this, arguments);
-
-                        const originalData = ctx.getImageData(0, 0, w, h);
-                        const modifiedData = cloneImageData(ctx, originalData);
-    
-                        applyNoise(modifiedData);
-                        ctx.putImageData(modifiedData, 0, 0);
-
-                        original.call(this, function(blob) {{
-                            ctx.putImageData(originalData, 0, 0);
-                            callback(blob);
-                        }}, type, quality);
-
-                    }} catch (e) {{
-                        return original.apply(this, arguments);
-                    }}
-                }};
-            }});
-
-            // ---- Patch getImageData (non-mutating/read) ----
-            safePatch(CanvasRenderingContext2D.prototype, 'getImageData', function(original) {{
-                return function(x, y, w, h) {{
-                    reportReadback('getImageData');
-                    const imageData = original.call(this, x, y, w, h);
-                    applyNoise(imageData);
-                    return imageData;
-                }};
-            }});
-
-        }})();
-        """
+        script = privacy_canvas_script(
+            self._canvas_seed,
+            list(self.CANVAS_TRUSTED_DOMAINS),
+            list(self._canvas_session_trusted),
+        )
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_fingerprint_hardware_protection(self):
