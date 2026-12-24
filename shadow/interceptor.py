@@ -289,7 +289,10 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         # ------------------------------------------------------------
         # Shopify hosts its own loader for storefront form hCaptcha.
         # Allow ONLY the captcha loader path, not the entire Shopify CDN.
-        if interceptor_shopify_captcha(host, qurl.path()):
+        if (
+            is_domain(host, "cdn.shopify.com")
+            and interceptor_shopify_captcha(host, qurl.path())
+        ):
             self._network_print(
                 "CAPTCHA ALLOWED:",
                 fp_host,
@@ -390,7 +393,9 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
                 request_path=qurl.path(),
             ):
                 if (
-                    interceptor_replacement_allowed(
+                    scheme in ("http", "https")
+                    and req_type in {"script", "stylesheet", "image"}
+                    and interceptor_replacement_allowed(
                         scheme,
                         req_type,
                         bytes(info.requestMethod()),
@@ -573,8 +578,9 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             os.environ.get("DARKELF_REMOVEPARAM") == "1"
             and self.engine is not None
             and bytes(info.requestMethod()) == b"GET"
+            and (removeparam_scheme := qurl.scheme()) in ("http", "https")
             and interceptor_removeparam_allowed(
-                qurl.scheme(), qurl.host()
+                removeparam_scheme, qurl.host()
             )
         ):
             original = qurl.query(QUrl.ComponentFormattingOption.FullyEncoded)
