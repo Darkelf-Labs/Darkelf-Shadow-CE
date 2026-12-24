@@ -4,17 +4,27 @@
 """Differential PQ lifecycle tests against the pre-Phase 6C adapter."""
 
 import hashlib
-import subprocess
 import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-original_source = subprocess.check_output(
-    ["git", "show", "2aef24c:shadow/darkelf_pq.py"],
-    cwd=ROOT,
-    text=True,
+# Test-only reference preserved from commit 2aef24c.
+# Keep this fixture byte-identical to the historical implementation.
+import hashlib
+
+reference_path = (
+    Path(__file__).resolve().parent
+    / "test_fixtures"
+    / "pq_reference_2aef24c.py"
 )
+
+reference_bytes = reference_path.read_bytes()
+
+if hashlib.sha256(reference_bytes).hexdigest() != "aa0d851b20d7eb5bedd2d153efd363e380cbb2264a6186480b0fe012844a9d9e":
+    raise RuntimeError("PQ reference fixture integrity check failed")
+
+original_source = reference_bytes.decode("utf-8")
 
 current_source = (
     ROOT / "shadow/darkelf_pq.py"
