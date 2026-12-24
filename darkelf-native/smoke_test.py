@@ -1558,3 +1558,263 @@ for _authorized in (False, True):
 print("PASS: Authorized reset parity")
 print("PASS: Unauthorized reset preserves state")
 print("PASS: Phase 5D native event coordination")
+
+
+# ===== Phase 6A interceptor policy parity =====
+
+from itertools import product as _phase6_product
+
+def _phase6_domain(host, domain):
+    host = host.lower().strip(".")
+    domain = domain.lower().strip(".")
+    return host == domain or host.endswith("." + domain)
+
+_phase6_hosts = [
+    "",
+    "example.com",
+    "localhost",
+    "127.0.0.1",
+    "::1",
+    "youtube.com",
+    "www.youtube.com",
+    "YOUTUBE.COM.",
+    "youtu.be",
+    "googlevideo.com",
+    "cdn.googlevideo.com",
+    "ytimg.com",
+    "i.ytimg.com",
+    "fakeyoutube.com",
+    "youtube.com.example.org",
+    "cdn.shopify.com",
+    "CDN.SHOPIFY.COM.",
+    "assets.cdn.shopify.com",
+    "fakecdn.shopify.com",
+    "cdn.shopify.com.example.org",
+    "fsharetv.com",
+    "www.fsharetv.com",
+    "fakefsharetv.com",
+    "adblock-tester.com",
+    "www.adblock-tester.com",
+    "fakeadblock-tester.com",
+    "adblock-tester.com.example.org",
+    "ADBLOCK-TESTER.COM",
+    "adblock-tester.com.",
+    "例子.example",
+]
+
+_phase6_types = [
+    "document",
+    "subdocument",
+    "script",
+    "stylesheet",
+    "image",
+    "xmlhttprequest",
+    "websocket",
+    "media",
+    "font",
+    "ping",
+    "worker",
+    "serviceworker",
+    "csp_report",
+    "prefetch",
+    "object",
+    "other",
+    "",
+    "unknown",
+    "DOCUMENT",
+]
+
+_phase6_schemes = [
+    "http", "https", "file", "data",
+    "blob", "about", "qrc", "chrome",
+    "view-source", "ftp", "", "HTTP",
+]
+
+_phase6_methods = [
+    b"GET", b"POST", b"HEAD",
+    b"OPTIONS", b"PUT", b"DELETE",
+    b"get", b"", b"\xff",
+]
+
+_phase6_paths = [
+    "",
+    "/",
+    "/shopifycloud/storefront-forms-hcaptcha/",
+    "/shopifycloud/storefront-forms-hcaptcha/loader.js",
+    "/SHOPIFYCLOUD/STOREFRONT-FORMS-HCAPTCHA/loader.js",
+    "/shopifycloud/storefront-forms-hcaptcha",
+    "/shopifycloud/other.js",
+    "/prefix/shopifycloud/storefront-forms-hcaptcha/a",
+    "/%73hopifycloud/storefront-forms-hcaptcha/",
+]
+
+_phase6_active = {
+    "document", "subdocument",
+    "xmlhttprequest", "websocket",
+}
+
+_phase6_video = (
+    "youtube.com",
+    "youtu.be",
+    "googlevideo.com",
+    "ytimg.com",
+)
+
+_phase6_count = 0
+
+for host, path in _phase6_product(
+    _phase6_hosts, _phase6_paths
+):
+    expected = (
+        _phase6_domain(host, "cdn.shopify.com")
+        and "/shopifycloud/storefront-forms-hcaptcha/"
+        in path.lower()
+    )
+
+    assert n.interceptor_shopify_captcha(
+        host, path
+    ) == expected, (host, path)
+
+    _phase6_count += 1
+
+for resource in _phase6_types:
+    assert n.interceptor_monitor_request(
+        resource
+    ) == (resource in _phase6_active)
+
+    assert n.interceptor_observe_pq(
+        resource
+    ) == (
+        resource in _phase6_active
+        or resource == "media"
+    )
+
+    _phase6_count += 2
+
+for host, resource in _phase6_product(
+    _phase6_hosts, _phase6_types
+):
+    expected_media = (
+        _phase6_domain(host, "fsharetv.com")
+        and resource == "media"
+    )
+
+    assert n.interceptor_media_allowed(
+        host, resource
+    ) == expected_media
+
+    expected_diagnostic = (
+        (
+            host == "adblock-tester.com"
+            or host.endswith(".adblock-tester.com")
+        )
+        and resource in {
+            "script", "image", "subdocument",
+            "xmlhttprequest", "other",
+        }
+    )
+
+    assert n.interceptor_diagnostic_resource(
+        host, resource
+    ) == expected_diagnostic
+
+    _phase6_count += 2
+
+for host in _phase6_hosts:
+    expected = (
+        _phase6_domain(host, "youtube.com")
+        or _phase6_domain(host, "youtu.be")
+    )
+
+    assert n.interceptor_special_ua(
+        host
+    ) == expected
+
+    _phase6_count += 1
+
+for scheme, host in _phase6_product(
+    _phase6_schemes, _phase6_hosts
+):
+    expected = (
+        scheme in ("http", "https")
+        and not any(
+            _phase6_domain(host, domain)
+            for domain in _phase6_video[:3]
+        )
+    )
+
+    assert n.interceptor_removeparam_allowed(
+        scheme, host
+    ) == expected
+
+    _phase6_count += 1
+
+# Exhaustive request replacement eligibility.
+for scheme, resource, method, host, first in _phase6_product(
+    _phase6_schemes,
+    _phase6_types,
+    _phase6_methods,
+    _phase6_hosts,
+    _phase6_hosts,
+):
+    expected = bool(
+        scheme in ("http", "https")
+        and resource in {
+            "script", "stylesheet", "image"
+        }
+        and method == b"GET"
+        and first
+        and not any(
+            _phase6_domain(h, d)
+            for h in (host, first)
+            for d in _phase6_video
+        )
+    )
+
+    actual = n.interceptor_replacement_allowed(
+        scheme,
+        resource,
+        method,
+        host,
+        first,
+    )
+
+    assert actual == expected, (
+        scheme, resource, method,
+        host, first, actual, expected,
+    )
+
+    _phase6_count += 1
+
+_phase6_urls = [
+    "",
+    "https://example.com/",
+    "https://example.com/#tab=",
+    "https://example.com/#tab=123",
+    "https://example.com/#tab=one#tab=two",
+    "https://example.com/#TAB=123",
+    "https://example.com/#tab=%E2%9C%93",
+    "https://example.com/#tab=" + "a" * 100,
+    "https://example.com/#tab=" + "é" * 40,
+    "https://example.com/#tab=" + "🚀" * 40,
+    "https://example.com/#tab=" + "漢字" * 40,
+    "https://example.com/#tab=abc?x=1",
+    "#tab=#tab=",
+]
+
+for url in _phase6_urls:
+    expected = (
+        url.split("#tab=")[-1][:32]
+        if "#tab=" in url
+        else "default"
+    )
+
+    assert n.interceptor_tab_id(url) == expected
+
+    _phase6_count += 1
+
+print(
+    "PASS: Phase 6A interceptor policy parity:",
+    f"{_phase6_count:,}",
+    "cases",
+)

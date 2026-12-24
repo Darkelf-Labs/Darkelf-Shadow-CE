@@ -20,6 +20,15 @@ from shadow.script_shield import ScriptShield
 from shadow.filter_runtime import NativeFilterRuntime
 from darkelf_native import (
     interceptor_captcha_allowed,
+    interceptor_shopify_captcha,
+    interceptor_monitor_request,
+    interceptor_observe_pq,
+    interceptor_media_allowed,
+    interceptor_replacement_allowed,
+    interceptor_special_ua,
+    interceptor_tab_id,
+    interceptor_removeparam_allowed,
+    interceptor_diagnostic_resource,
     interceptor_compat_allowed,
     interceptor_https_action,
     interceptor_scheme_action,
@@ -280,7 +289,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         # ------------------------------------------------------------
         # Shopify hosts its own loader for storefront form hCaptcha.
         # Allow ONLY the captcha loader path, not the entire Shopify CDN.
-        if is_domain(host, "cdn.shopify.com") and "/shopifycloud/storefront-forms-hcaptcha/" in qurl.path().lower():
+        if interceptor_shopify_captcha(host, qurl.path()):
             self._network_print(
                 "CAPTCHA ALLOWED:",
                 fp_host,
@@ -311,8 +320,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         # stylesheet, script and ad request. On modern pages that means hundreds
         # or thousands of synchronous Python operations in Chromium's request path.
         # Keep security monitoring on navigations and active network calls only.
-        active_types = {"document", "subdocument", "xmlhttprequest", "websocket"}
-        if req_type in active_types:
+        if interceptor_monitor_request(req_type):
             self._monitor_request(req_url)
             # Monitoring can activate lockdown for this very request.
             if self._handle_miniai_lockdown(info, req_url):
@@ -326,7 +334,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             return
 
         # Keep PQ state useful without hashing every static asset.
-        if req_type in active_types or req_type == "media":
+        if interceptor_observe_pq(req_type):
             tab_id = self._extract_tab_id(info)
             seed = self.pq.get_tab_seed(tab_id)
             if req_type == "document":
@@ -337,8 +345,9 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         # Enable with DARKELF_DIAGNOSTICS=1. No filtering behavior changes.
         if (
             _DARKELF_DIAGNOSTICS
-            and (fp_host == "adblock-tester.com" or fp_host.endswith(".adblock-tester.com"))
-            and req_type in {"script", "image", "subdocument", "xmlhttprequest", "other"}
+            and interceptor_diagnostic_resource(
+                fp_host, req_type
+            )
         ):
             self._network_print(
                 "[Darkelf Diagnostic] TEST RESOURCE:",
@@ -361,7 +370,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             # Allow compatibility resources silently.
             return
 
-        if is_domain(fp_host, "fsharetv.com") and req_type == "media":
+        if interceptor_media_allowed(fp_host, req_type):
             self._network_print(
                 "MEDIA ALLOWED:",
                 fp_host,
@@ -381,14 +390,12 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
                 request_path=qurl.path(),
             ):
                 if (
-                    scheme in ("http", "https")
-                    and req_type in {"script", "stylesheet", "image"}
-                    and bytes(info.requestMethod()) == b"GET"
-                    and fp_host
-                    and not any(
-                        is_domain(h, d)
-                        for h in (host, fp_host)
-                        for d in ("youtube.com", "youtu.be", "googlevideo.com", "ytimg.com")
+                    interceptor_replacement_allowed(
+                        scheme,
+                        req_type,
+                        bytes(info.requestMethod()),
+                        host,
+                        fp_host,
                     )
                 ):
                     replacement = self.engine.replacement_resource(
@@ -419,8 +426,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         try:
             url = info.requestUrl().toString()
 
-            if "#tab=" in url:
-                return url.split("#tab=")[-1][:32]
+            return interceptor_tab_id(url)
 
         except Exception as e:
             print(e)
@@ -431,7 +437,7 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
         try:
             host = (host or "").lower()
 
-            if is_domain(host, "youtube.com") or is_domain(host, "youtu.be"):
+            if interceptor_special_ua(host):
                 ua = b"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
                 info.setHttpHeader(b"User-Agent", ua)
 
@@ -567,8 +573,9 @@ class StealthInterceptor(QWebEngineUrlRequestInterceptor):
             os.environ.get("DARKELF_REMOVEPARAM") == "1"
             and self.engine is not None
             and bytes(info.requestMethod()) == b"GET"
-            and qurl.scheme() in ("http", "https")
-            and not any(is_domain(qurl.host(), d) for d in ("youtube.com", "youtu.be", "googlevideo.com"))
+            and interceptor_removeparam_allowed(
+                qurl.scheme(), qurl.host()
+            )
         ):
             original = qurl.query(QUrl.ComponentFormattingOption.FullyEncoded)
             cleaned = self.engine.clean_tracking_query(qurl.host(), original)

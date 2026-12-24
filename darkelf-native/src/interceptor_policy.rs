@@ -146,6 +146,90 @@ pub fn interceptor_https_action(scheme: &str, is_document: bool, known_host: boo
     0
 }
 
+/// Narrow Shopify storefront CAPTCHA bootstrap exemption.
+#[pyfunction]
+pub fn interceptor_shopify_captcha(host: &str, path: &str) -> bool {
+    is_domain(host, "cdn.shopify.com")
+        && path
+            .to_lowercase()
+            .contains("/shopifycloud/storefront-forms-hcaptcha/")
+}
+
+/// Active requests eligible for MiniAI monitoring.
+#[pyfunction]
+pub fn interceptor_monitor_request(resource: &str) -> bool {
+    matches!(
+        resource,
+        "document" | "subdocument" | "xmlhttprequest" | "websocket"
+    )
+}
+
+/// Active requests and media eligible for PQ observation.
+#[pyfunction]
+pub fn interceptor_observe_pq(resource: &str) -> bool {
+    interceptor_monitor_request(resource) || resource == "media"
+}
+
+/// Preserve existing site-specific media compatibility.
+#[pyfunction]
+pub fn interceptor_media_allowed(first: &str, resource: &str) -> bool {
+    resource == "media" && is_domain(first, "fsharetv.com")
+}
+
+/// Determine whether a blocked request may use a replacement.
+#[pyfunction]
+pub fn interceptor_replacement_allowed(
+    scheme: &str,
+    resource: &str,
+    method: &[u8],
+    host: &str,
+    first: &str,
+) -> bool {
+    matches!(scheme, "http" | "https")
+        && matches!(resource, "script" | "stylesheet" | "image")
+        && method == b"GET"
+        && !first.is_empty()
+        && ![host, first].iter().any(|h| {
+            ["youtube.com", "youtu.be", "googlevideo.com", "ytimg.com"]
+                .iter()
+                .any(|d| is_domain(h, d))
+        })
+}
+
+/// Preserve existing targeted YouTube UA policy.
+#[pyfunction]
+pub fn interceptor_special_ua(host: &str) -> bool {
+    is_domain(host, "youtube.com") || is_domain(host, "youtu.be")
+}
+
+/// Extract the final tab marker, limited to 32 Unicode characters.
+#[pyfunction]
+pub fn interceptor_tab_id(url: &str) -> String {
+    match url.rsplit_once("#tab=") {
+        Some((_, value)) => value.chars().take(32).collect(),
+        None => "default".to_owned(),
+    }
+}
+
+/// Preserve experimental removeparam scheme and host exclusions.
+#[pyfunction]
+pub fn interceptor_removeparam_allowed(scheme: &str, host: &str) -> bool {
+    matches!(scheme, "http" | "https")
+        && !["youtube.com", "youtu.be", "googlevideo.com"]
+            .iter()
+            .any(|domain| is_domain(host, domain))
+}
+
+/// Restrict optional resource diagnostics to the existing test site.
+#[pyfunction]
+pub fn interceptor_diagnostic_resource(first: &str, resource: &str) -> bool {
+    (first == "adblock-tester.com" || first.ends_with(".adblock-tester.com"))
+        && matches!(
+            resource,
+            "script" | "image" | "subdocument" | "xmlhttprequest" | "other"
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

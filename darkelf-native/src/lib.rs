@@ -184,6 +184,39 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_canvas_seed_native, m)?)?;
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_derive, m)?)?;
     m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_shopify_captcha,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_monitor_request,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_observe_pq,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_media_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_replacement_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_special_ua,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(interceptor_policy::interceptor_tab_id, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_removeparam_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_diagnostic_resource,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         interceptor_policy::interceptor_captcha_allowed,
         m
     )?)?;
