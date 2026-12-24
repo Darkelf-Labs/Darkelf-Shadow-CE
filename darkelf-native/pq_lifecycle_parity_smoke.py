@@ -4,31 +4,22 @@
 """Differential PQ lifecycle tests against the pre-Phase 6C adapter."""
 
 import hashlib
-import types
+import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # Test-only reference preserved from commit 2aef24c.
 # Keep this fixture byte-identical to the historical implementation.
-import hashlib
 
-reference_path = (
-    Path(__file__).resolve().parent
-    / "test_fixtures"
-    / "pq_reference_2aef24c.py"
-)
+reference_path = Path(__file__).resolve().parent / "test_fixtures" / "pq_reference_2aef24c.py"
 
 reference_bytes = reference_path.read_bytes()
 
 if hashlib.sha256(reference_bytes).hexdigest() != "aa0d851b20d7eb5bedd2d153efd363e380cbb2264a6186480b0fe012844a9d9e":
     raise RuntimeError("PQ reference fixture integrity check failed")
 
-original_source = reference_bytes.decode("utf-8")
-
-current_source = (
-    ROOT / "shadow/darkelf_pq.py"
-).read_text()
+current_path = ROOT / "shadow/darkelf_pq.py"
 
 
 class DeterministicEntropy:
@@ -38,9 +29,7 @@ class DeterministicEntropy:
     def token_bytes(self, size):
         self.counter += 1
 
-        return hashlib.sha512(
-            str(self.counter).encode()
-        ).digest()[:size]
+        return hashlib.sha512(str(self.counter).encode()).digest()[:size]
 
     def token_hex(self, size):
         return self.token_bytes(size).hex()
@@ -54,13 +43,12 @@ class Clock:
         return self.now
 
 
-def load_module(name, source):
-    module = types.ModuleType(name)
-
-    exec(
-        compile(source, name, "exec"),
-        module.__dict__,
-    )
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load PQ test module: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
 
     # Replace only this isolated module's references.
     # Never modify global secrets or time modules.
@@ -72,12 +60,12 @@ def load_module(name, source):
 
 old_module = load_module(
     "pq_original",
-    original_source,
+    reference_path,
 )
 
 new_module = load_module(
     "pq_current",
-    current_source,
+    current_path,
 )
 
 old = old_module.DarkelfPQ()
@@ -100,13 +88,11 @@ checks = 0
 def equal(a, b, label):
     global checks
 
-    assert type(a) is type(b), (
-        label, type(a), type(b)
-    )
+    if type(a) is not type(b):
+        raise AssertionError((label, type(a), type(b)))
 
-    assert a == b, (
-        label, a, b
-    )
+    if not (a == b):
+        raise AssertionError((label, a, b))
 
     checks += 1
 
@@ -123,13 +109,9 @@ def outcome(fn):
 
 
 def call(method, *args):
-    a = outcome(
-        lambda: getattr(old, method)(*args)
-    )
+    a = outcome(lambda: getattr(old, method)(*args))
 
-    b = outcome(
-        lambda: getattr(new, method)(*args)
-    )
+    b = outcome(lambda: getattr(new, method)(*args))
 
     equal(a, b, method)
 
@@ -178,18 +160,23 @@ print("===== INITIAL SESSION =====")
 
 initial = snapshot("initial session")
 
-assert initial["status"] == "standby"
-assert initial["generation"] == 1
-assert initial["rekeys"] == 0
-assert initial["requests"] == 0
-assert initial["tabs"] == 1
-assert initial["observed"] == 0
+if not (initial["status"] == "standby"):
+    raise AssertionError("Regression check failed: initial['status'] == 'standby'")
+if not (initial["generation"] == 1):
+    raise AssertionError("Regression check failed: initial['generation'] == 1")
+if not (initial["rekeys"] == 0):
+    raise AssertionError("Regression check failed: initial['rekeys'] == 0")
+if not (initial["requests"] == 0):
+    raise AssertionError("Regression check failed: initial['requests'] == 0")
+if not (initial["tabs"] == 1):
+    raise AssertionError("Regression check failed: initial['tabs'] == 1")
+if not (initial["observed"] == 0):
+    raise AssertionError("Regression check failed: initial['observed'] == 0")
 
 boot = call("get_tab_seed", "boot")[1]
 
-assert new.chain == hashlib.sha3_512(
-    boot
-).hexdigest()
+if not (new.chain == hashlib.sha3_512(boot).hexdigest()):
+    raise AssertionError("Regression check failed: new.chain == hashlib.sha3_512(boot).hexdigest()")
 
 print("PASS: Initial session and status dictionary")
 
@@ -209,7 +196,8 @@ for tab in [
 ]:
     seed = call("get_tab_seed", tab)[1]
 
-    assert len(seed) == 32
+    if not (len(seed) == 32):
+        raise AssertionError("Regression check failed: len(seed) == 32")
 
     seeds[tab] = seed
 
@@ -227,9 +215,11 @@ for tab in [
         "canvas seed",
     )
 
-assert len(set(seeds.values())) == len(seeds)
+if not (len(set(seeds.values())) == len(seeds)):
+    raise AssertionError("Regression check failed: len(set(seeds.values())) == len(seeds)")
 
-assert call("canvas_seed", "missing-tab")[1] == 0
+if not (call("canvas_seed", "missing-tab")[1] == 0):
+    raise AssertionError("Regression check failed: call('canvas_seed', 'missing-tab')[1] == 0")
 
 snapshot("tab creation")
 
@@ -242,16 +232,14 @@ for tab in seeds:
     for index in range(8):
         advance(0.25)
 
-        url = (
-            f"https://example.com/{index}"
-            "?q=日本語"
-        )
+        url = f"https://example.com/{index}?q=日本語"
 
         call("update_chain", tab, url)
 
         snapshot("chain update")
 
-assert new.status() == "active"
+if not (new.status() == "active"):
+    raise AssertionError("Regression check failed: new.status() == 'active'")
 
 print("PASS: Exact chain transitions")
 
@@ -292,11 +280,15 @@ for label in [
     result = call("derive_key", label)
 
     if isinstance(label, (bytes, bytearray)) and label:
-        assert result[0] == "return"
-        assert len(result[1]) == 64
+        if not (result[0] == "return"):
+            raise AssertionError("Regression check failed: result[0] == 'return'")
+        if not (len(result[1]) == 64):
+            raise AssertionError("Regression check failed: len(result[1]) == 64")
     else:
-        assert result[0] == "exception"
-        assert result[1] == "ValueError"
+        if not (result[0] == "exception"):
+            raise AssertionError("Regression check failed: result[0] == 'exception'")
+        if not (result[1] == "ValueError"):
+            raise AssertionError("Regression check failed: result[1] == 'ValueError'")
 
 snapshot("key derivation")
 
@@ -329,7 +321,8 @@ for resource in [
     )
 
     expected_increment = int(
-        resource in (
+        resource
+        in (
             "subdocument",
             "xmlhttprequest",
             "media",
@@ -381,8 +374,10 @@ for index in range(5001):
 
 bounded = snapshot("bounded memory")
 
-assert bounded["requests"] == 5001
-assert bounded["observed"] == 2500
+if not (bounded["requests"] == 5001):
+    raise AssertionError("Regression check failed: bounded['requests'] == 5001")
+if not (bounded["observed"] == 2500):
+    raise AssertionError("Regression check failed: bounded['observed'] == 2500")
 
 expected_fifo = [
     new_module.darkelf_pq_fingerprint(
@@ -405,8 +400,10 @@ print("===== WATCHDOG HEALTH =====")
 
 healthy = call("watchdog")[1]
 
-assert healthy["healthy"] is True
-assert healthy["issues"] == []
+if healthy["healthy"] is not True:
+    raise AssertionError("Regression check failed: healthy['healthy'] is True")
+if not (healthy["issues"] == []):
+    raise AssertionError("Regression check failed: healthy['issues'] == []")
 
 snapshot("healthy watchdog")
 
@@ -425,12 +422,15 @@ for field, value in [
 
     result = call("watchdog")[1]
 
-    assert result["healthy"] is False
-    assert "auto_reinitialized" in result["issues"]
+    if result["healthy"] is not False:
+        raise AssertionError("Regression check failed: result['healthy'] is False")
+    if "auto_reinitialized" not in result["issues"]:
+        raise AssertionError("Regression check failed: 'auto_reinitialized' in result['issues']")
 
     snapshot(f"watchdog recovery: {field}")
 
-    assert call("watchdog")[1]["healthy"] is True
+    if call("watchdog")[1]["healthy"] is not True:
+        raise AssertionError("Regression check failed: call('watchdog')[1]['healthy'] is True")
 
 print("PASS: Watchdog recovery transitions")
 
@@ -447,12 +447,18 @@ for index in range(16):
 
     state = snapshot(f"reset {index}")
 
-    assert state["generation"] == generation + 1
-    assert state["rekeys"] == rekeys + 1
-    assert state["status"] == "standby"
-    assert state["tabs"] == 1
-    assert state["requests"] == 0
-    assert state["observed"] == 0
+    if not (state["generation"] == generation + 1):
+        raise AssertionError("Regression check failed: state['generation'] == generation + 1")
+    if not (state["rekeys"] == rekeys + 1):
+        raise AssertionError("Regression check failed: state['rekeys'] == rekeys + 1")
+    if not (state["status"] == "standby"):
+        raise AssertionError("Regression check failed: state['status'] == 'standby'")
+    if not (state["tabs"] == 1):
+        raise AssertionError("Regression check failed: state['tabs'] == 1")
+    if not (state["requests"] == 0):
+        raise AssertionError("Regression check failed: state['requests'] == 0")
+    if not (state["observed"] == 0):
+        raise AssertionError("Regression check failed: state['observed'] == 0")
 
 print("PASS: Reset and rekey counters")
 
@@ -461,20 +467,30 @@ print("===== SESSION DESTRUCTION =====")
 
 call("destroy")
 
-assert old.chain is None
-assert new.chain is None
+if old.chain is not None:
+    raise AssertionError("Regression check failed: old.chain is None")
+if new.chain is not None:
+    raise AssertionError("Regression check failed: new.chain is None")
 
-assert old._destroyed
-assert new._destroyed
+if not (old._destroyed):
+    raise AssertionError("Regression check failed: old._destroyed")
+if not (new._destroyed):
+    raise AssertionError("Regression check failed: new._destroyed")
 
-assert old.total_requests == 0
-assert new.total_requests == 0
+if not (old.total_requests == 0):
+    raise AssertionError("Regression check failed: old.total_requests == 0")
+if not (new.total_requests == 0):
+    raise AssertionError("Regression check failed: new.total_requests == 0")
 
-assert not old.seen
-assert not new.seen
+if not (not old.seen):
+    raise AssertionError("Regression check failed: not old.seen")
+if not (not new.seen):
+    raise AssertionError("Regression check failed: not new.seen")
 
-assert old._tabs.count() == 0
-assert new._tabs.count() == 0
+if not (old._tabs.count() == 0):
+    raise AssertionError("Regression check failed: old._tabs.count() == 0")
+if not (new._tabs.count() == 0):
+    raise AssertionError("Regression check failed: new._tabs.count() == 0")
 
 for method, args in [
     ("status", ()),
@@ -488,26 +504,25 @@ for method, args in [
 ]:
     result = call(method, *args)
 
-    assert result == (
-        "exception",
-        "RuntimeError",
-        "DarkelfPQ has been destroyed",
-    )
+    if not (result == ("exception", "RuntimeError", "DarkelfPQ has been destroyed")):
+        raise AssertionError(
+            "Regression check failed: result == ('exception', 'RuntimeError', 'DarkelfPQ has been destroyed')"
+        )
 
 # Ineligible observations return before the destroyed-state guard.
-assert call(
-    "observe",
-    "https://example.com",
-    "image",
-    b"x",
-) == ("return", None)
+if not (call("observe", "https://example.com", "image", b"x") == ("return", None)):
+    raise AssertionError("Regression check failed: call('observe', 'https://example.com', 'image', b'x') == ('return', None)")
 
 destroyed = call("watchdog")[1]
 
-assert destroyed["healthy"] is False
-assert destroyed["status"] == "destroyed"
-assert "destroyed" in destroyed["issues"]
-assert "auto_reinitialized" not in destroyed["issues"]
+if destroyed["healthy"] is not False:
+    raise AssertionError("Regression check failed: destroyed['healthy'] is False")
+if not (destroyed["status"] == "destroyed"):
+    raise AssertionError("Regression check failed: destroyed['status'] == 'destroyed'")
+if "destroyed" not in destroyed["issues"]:
+    raise AssertionError("Regression check failed: 'destroyed' in destroyed['issues']")
+if not ("auto_reinitialized" not in destroyed["issues"]):
+    raise AssertionError("Regression check failed: 'auto_reinitialized' not in destroyed['issues']")
 
 print("PASS: Destroyed-state behavior and exceptions")
 
@@ -518,17 +533,18 @@ call("initialize")
 
 state = snapshot("reinitialized session")
 
-assert state["status"] == "standby"
-assert state["tabs"] == 1
-assert not new._destroyed
+if not (state["status"] == "standby"):
+    raise AssertionError("Regression check failed: state['status'] == 'standby'")
+if not (state["tabs"] == 1):
+    raise AssertionError("Regression check failed: state['tabs'] == 1")
+if not (not new._destroyed):
+    raise AssertionError("Regression check failed: not new._destroyed")
 
-assert call("watchdog")[1]["healthy"] is True
+if call("watchdog")[1]["healthy"] is not True:
+    raise AssertionError("Regression check failed: call('watchdog')[1]['healthy'] is True")
 
 call("destroy")
 
 print("PASS: Session reinitialization")
 
-print(
-    f"PASS: PQ differential lifecycle parity "
-    f"({checks:,} equality checks)"
-)
+print(f"PASS: PQ differential lifecycle parity ({checks:,} equality checks)")
