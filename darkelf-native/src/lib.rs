@@ -115,6 +115,18 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(supplemental::supplemental_match, m)?)?;
     m.add_function(wrap_pyfunction!(compatibility::compatibility_bypass, m)?)?;
     m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_guard_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_procedural_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_expanded_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         compatibility::compatibility_procedural_allowed,
         m
     )?)?;

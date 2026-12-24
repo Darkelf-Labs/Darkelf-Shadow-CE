@@ -56,7 +56,7 @@ pub fn fingerprint_script(kind: &str) -> PyResult<&'static str> {
 }
 
 /// Serialize a string using Python json.dumps-compatible escaping.
-fn privacy_json_string(value: &str) -> String {
+pub(crate) fn privacy_json_string(value: &str) -> String {
     use std::fmt::Write as _;
 
     let mut out = String::from("\"");

@@ -3,7 +3,6 @@
 
 """Native compatibility adapter: bounded rules, background refresh, safe resources."""
 
-import json
 import os
 from pathlib import Path
 from threading import Lock, Thread
@@ -115,79 +114,11 @@ def install_compatibility(page):
 
 
 def _guard_source(host, source):
-    return (
-        "(() => { const expected = "
-        + json.dumps(host)
-        + ";"
-        + r"""
-    const h = location.hostname.toLowerCase().replace(/\.$/, '');
-    const protectedDomains = ['youtube.com', 'youtube-nocookie.com', 'youtu.be',
-      'googlevideo.com', 'youtubei.googleapis.com', 'ytimg.com', 'youtube.googleapis.com'];
-    if (window !== window.top || h !== expected ||
-        protectedDomains.some(d => h === d || h.endsWith('.' + d)) ||
-        document.querySelector('video, audio, iframe')) return;
-    """
-        + source
-        + "\n})();"
-    )
+    return native.compatibility_guard_source(host, source)
 
 
 def _procedural_source(rules, expected_url):
-    # JSON data only, interpreted by a fixed isolated-world program.
-    return (
-        "(() => { const rules = "
-        + json.dumps(rules, ensure_ascii=True)
-        + "; const expectedUrl = "
-        + json.dumps(expected_url)
-        + ";"
-        + r"""
-    const expected = new URL(expectedUrl);
-    if (window !== window.top || location.origin !== expected.origin ||
-        location.pathname !== expected.pathname || location.search !== expected.search ||
-        document.querySelector('video, audio, iframe')) return;
-    if (globalThis.__darkelfProcedural) return;
-    globalThis.__darkelfProcedural = true;
-    const apply = () => {
-      if (document.querySelector('video, audio, iframe')) return;
-      let budget = 2000;
-      for (const [base, op, arg] of rules) {
-        try {
-          for (const node of document.querySelectorAll(base)) {
-            if (--budget < 0) return;
-            let target = node, match = false;
-            if (op === 'has') match = !!node.querySelector(arg);
-            if (op === 'not') match = !node.matches(arg);
-            if (op === 'min-text-length') match = (node.textContent || '').length >= Number(arg);
-            if (op === 'has-text') match = (node.textContent || '').slice(0,8192).includes(arg);
-            if (op === 'matches-attr') {
-              const i = arg.indexOf('=');
-              match = node.getAttribute(arg.slice(0,i)) === arg.slice(i+1);
-            }
-            if (['matches-css','matches-css-before','matches-css-after'].includes(op)) {
-              const i = arg.indexOf(':');
-              const pseudo = op === 'matches-css-before' ? '::before' :
-                op === 'matches-css-after' ? '::after' : null;
-              match = getComputedStyle(node, pseudo).getPropertyValue(arg.slice(0,i).trim()).trim()
-                === arg.slice(i+1).trim();
-            }
-            if (op === 'upward') {
-              if (/^\d+$/.test(arg)) {
-                for (let i=0; i<Number(arg) && target; i++) target=target.parentElement;
-              } else target = node.parentElement?.closest(arg);
-              match=!!target;
-            }
-            if (match && target && target !== document.body
-                && target !== document.documentElement && target instanceof HTMLElement
-                && !target.closest('video, audio, iframe')
-                && !target.querySelector('video, audio, iframe'))
-              target.style.setProperty('display','none','important');
-          }
-        } catch (_) {}
-      }
-    };
-    apply();
-    })();"""
-    )
+    return native.compatibility_procedural_source(rules, expected_url)
 
 
 def _expanded_allowed(host):
@@ -199,40 +130,7 @@ def _expanded_allowed(host):
     )
 
 
-_EXPANDED_CSS = (
-    "[data-sponsored=true]{display:none!important}",
-    "[data-ad-slot]{display:none!important}",
-)
 
 
 def _expanded_source(host, program):
-    # Accept only the two exact audited native programs. Never execute arbitrary code.
-    for css in _EXPANDED_CSS:
-        expected = (
-            "(()=>{const s=document.createElement('style');s.textContent="
-            + json.dumps(css)
-            + ";(document.head||document.documentElement)?.append(s);})();"
-        )
-        if program == expected:
-            break
-    else:
-        return None
-    selector = css.split("{", 1)[0]
-    # One bounded pass, no persistent CSS or observers, no page-global hooks.
-    source = (
-        "const selector = "
-        + json.dumps(selector)
-        + ";"
-        + r"""
-    if (document.readyState !== 'complete') return;
-    let count = 0;
-    for (const node of document.querySelectorAll(selector)) {
-      if (++count > 100) break;
-      if (!(node instanceof HTMLElement) || node === document.body ||
-          node === document.documentElement || node.closest('video,audio,iframe') ||
-          node.querySelector('video,audio,iframe')) continue;
-      node.style.setProperty('display', 'none', 'important');
-    }
-    """
-    )
-    return _guard_source(host, source)
+    return native.compatibility_expanded_source(host, program)
