@@ -1,12 +1,12 @@
 # Darkelf Shadow CE — Native Architecture
 
-## Current release: 7.5.10
+## Current release: 7.5.11
 
-- Native Rust backend: 6.0.3
+- Native Rust backend: 6.0.4
 - Qt bridge: 1.0.0
 - Qt and PySide6: 6.12.1
 
-See [BUILD-7.5.10.md](BUILD-7.5.10.md) for current build requirements.
+See [BUILD-7.5.11.md](BUILD-7.5.11.md) for current build requirements.
 
 ## Historical development and migration notes
 

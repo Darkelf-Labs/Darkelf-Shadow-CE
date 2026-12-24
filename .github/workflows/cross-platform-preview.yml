@@ -169,7 +169,7 @@ jobs:
           fi
           python -m build --wheel --outdir "$PWD/dist" .
           python -m twine check dist/*.whl
-          python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-7.5.10-py3-none-any.whl"))'
+          python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-7.5.11-py3-none-any.whl"))'
       - name: Audit Linux wheel compatibility
         if: runner.os == 'Linux'
         shell: bash
@@ -316,7 +316,7 @@ jobs:
       - name: Install candidate using pipx
         shell: bash
         run: |
-          python -m pipx install --python "$(python -c 'import sys; print(sys.executable)')" --pip-args="--find-links=$PWD/dist --find-links=$RUNNER_TEMP/native-test-wheels" "$PWD/dist/darkelf_shadow-7.5.10-py3-none-any.whl"
+          python -m pipx install --python "$(python -c 'import sys; print(sys.executable)')" --pip-args="--find-links=$PWD/dist --find-links=$RUNNER_TEMP/native-test-wheels" "$PWD/dist/darkelf_shadow-7.5.11-py3-none-any.whl"
       - name: Test installed bridge and profile
         shell: bash
         run: |

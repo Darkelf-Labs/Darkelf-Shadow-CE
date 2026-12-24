@@ -106,3 +106,12 @@ wheel build provenance unless separately attested.
 
 A release must not be described as successfully attested until
 its provenance workflow has completed and verification succeeds.
+
+## Release 7.5.11
+
+The release process retains OpenPGP-signed checksums,
+verified native wheel provenance and Apple Developer ID
+signing and notarization for the official macOS DMG.
+
+Artifact provenance must correspond to the published
+release source.

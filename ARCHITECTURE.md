@@ -51,3 +51,17 @@ Upstream Qt, Chromium and Rust dependencies remain
 part of the project's security maintenance scope.
 
 See SECURITY-REQUIREMENTS.md and SECURITY-ASSURANCE.md.
+
+## Native architecture in 7.5.11
+
+Darkelf Native 6.0.4 consolidates interception eligibility,
+filtering configuration, PQ lifecycle coordination,
+MiniAI processing, browser platform policies and storage
+diagnostics in Rust.
+
+Python retains Qt integration, application orchestration
+and operating-system interactions. C++ and Objective-C++
+provide native Qt and macOS interface integration.
+
+The native filtering extension is separate from the
+custom Chromium engine.

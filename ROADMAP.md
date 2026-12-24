@@ -38,3 +38,12 @@ persistent profiling or unnecessary telemetry.
 
 Experimental features will not be promoted to production
 without appropriate compatibility and security evaluation.
+
+## Native migration milestone: 7.5.11
+
+Implemented expanded native request policies, filtering
+configuration, PQ coordination, MiniAI processing and
+browser utility policies.
+
+Further migration remains subject to behavioral parity,
+security review and cross-platform validation.

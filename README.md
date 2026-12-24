@@ -1,4 +1,4 @@
-# Darkelf Shadow CE 7.5.10
+# Darkelf Shadow CE 7.5.11
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18499/badge)](https://www.bestpractices.dev/projects/18499)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Darkelf-Labs/Darkelf-Shadow-CE/badge)](https://scorecard.dev/viewer/?uri=github.com/Darkelf-Labs/Darkelf-Shadow-CE)
@@ -12,12 +12,12 @@ JavaScript and Chromium architecture.
 [Native PyPI](https://pypi.org/project/darkelf-native/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## Release 7.5.10
+## Release 7.5.11
 
-Release 7.5.10 includes a native Cocoa-style application menu, accent-aware About panel and Settings integration. The macOS Apple Silicon distribution is being prepared. Release-specific validation is pending.
+Release 7.5.11 expands native Rust privacy and security coordination while retaining the native Qt interface and custom Chromium runtime. The local macOS ARM64 DMG has been signed, notarized, stapled and checksum-verified. Public distribution remains subject to release validation.
 
-Darkelf Shadow CE 7.5.10 integrates the mandatory
-Darkelf Native 6.0.3 Rust backend.
+Darkelf Shadow CE 7.5.11 integrates the mandatory
+Darkelf Native 6.0.4 Rust backend.
 
 The application combines native filtering, browser services,
 security policies, subscription management and Qt integration
@@ -27,9 +27,9 @@ with a customized Chromium runtime in the official macOS DMG.
 
 | Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.5.10 |
-| Darkelf Native | 6.0.3 |
-| Python | CPython 3.14.10 |
+| Darkelf Shadow CE | 7.5.11 |
+| Darkelf Native | 6.0.4 |
+| Python | CPython 3.14.11 |
 | PySide6 | 6.12.1 |
 | Qt | 6.12.1 |
 | Custom QtWebEngine | 6.140.0 |
@@ -51,7 +51,7 @@ with a customized Chromium runtime in the official macOS DMG.
 | HTML | Native homepage template |
 
 Both the Rust filtering backend and the unified native Qt
-bridge are mandatory in Darkelf Shadow CE 7.5.10.
+bridge are mandatory in Darkelf Shadow CE 7.5.11.
 
 The native Qt bridge is implemented in C++ and Objective-C++
 and built against Qt 6.12.1.
@@ -89,7 +89,7 @@ guarantee protection against man-in-the-middle attacks.
 
 ## Native filtering architecture
 
-Darkelf Native 6.0.3 provides:
+Darkelf Native 6.0.4 provides:
 
 - Native filter subscription downloading.
 - Subscription catalog management.
@@ -138,8 +138,8 @@ wheel availability before installing on other platforms.
 
 Download the published release assets:
 
-- Darkelf-Shadow-7.5.10.dmg
-- Darkelf-Shadow-7.5.10.dmg.sha256
+- Darkelf-Shadow-7.5.11.dmg
+- Darkelf-Shadow-7.5.11.dmg.sha256
 
 From:
 
@@ -147,7 +147,7 @@ https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases
 
 Verify the downloaded DMG:
 
-    shasum -a 256 -c Darkelf-Shadow-7.5.10.dmg.sha256
+    shasum -a 256 -c Darkelf-Shadow-7.5.11.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
@@ -156,14 +156,16 @@ runtime and packaged macOS integrations.
 
 ### Python package availability
 
-Darkelf Shadow CE 7.5.10 requires a platform-specific
-native Qt bridge in addition to Darkelf Native 6.0.3.
+Darkelf Shadow CE 7.5.11 requires a platform-specific
+native Qt bridge in addition to Darkelf Native 6.0.4.
 
-The 7.5.10 Python distribution is pending native bridge
-packaging and runtime validation.
+The Python distribution uses the mandatory native Rust backend
+and platform-specific Darkelf Qt 1.0.0 bridge. Consult current
+PyPI availability and platform compatibility before installation.
 
-The existing Darkelf Native 6.0.3 wheels remain available
-for macOS ARM64, Windows x64, Linux x64 and Linux ARM64.
+Darkelf Native 6.0.4 targets macOS ARM64, Windows x64,
+Linux x64 and Linux ARM64. Release availability is determined
+by the verified CI publication results.
 
 Native Rust wheel availability does not imply full browser
 compatibility on every platform.
