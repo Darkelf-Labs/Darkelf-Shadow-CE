@@ -237,3 +237,62 @@ pub fn compatibility_expanded_source(host: &str, program: &str) -> Option<String
 
     None
 }
+
+/// Classify a document before selecting compatibility resources.
+#[pyfunction]
+pub fn compatibility_document_policy(
+    scheme: &str,
+    host: &str,
+    url: &str,
+    path: &str,
+) -> Option<(String, &'static str, &'static str)> {
+    if !matches!(scheme, "http" | "https") {
+        return None;
+    }
+
+    let normalized = host.to_lowercase();
+    let host = normalized.trim_end_matches('.');
+
+    if host.is_empty() || compatibility_bypass(url, host, host) {
+        return None;
+    }
+
+    let classification = crate::youtube_compat::youtube_compatibility_class(host, path);
+
+    let policy = crate::site_compatibility::compatibility_site_policy(host);
+
+    Some((host.to_owned(), policy, classification))
+}
+
+/// Select only audited expanded programs and guard their execution.
+#[pyfunction]
+pub fn compatibility_expanded_plan(host: &str, local_rules: &str) -> Vec<String> {
+    crate::scriptlet_registry::expanded_scriptlets(host, local_rules)
+        .iter()
+        .filter_map(|program| compatibility_expanded_source(host, program))
+        .collect()
+}
+
+/// Finish the legacy plan with supported procedural rules and guards.
+#[pyfunction]
+pub fn compatibility_legacy_plan(
+    host: &str,
+    url: &str,
+    rules: &str,
+    mut scripts: Vec<String>,
+    procedural_flag: &str,
+) -> Vec<String> {
+    if procedural_flag == "1" && compatibility_procedural_allowed(host) {
+        let selected =
+            compatibility_filter_procedural(crate::procedural::procedural_rules(host, rules));
+
+        if !selected.is_empty() {
+            scripts.push(compatibility_procedural_source(selected, url));
+        }
+    }
+
+    scripts
+        .iter()
+        .map(|source| compatibility_guard_source(host, source))
+        .collect()
+}

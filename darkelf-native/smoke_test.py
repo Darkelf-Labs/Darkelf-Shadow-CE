@@ -787,3 +787,138 @@ print(
     len(_compat_generation_fixtures),
     "fixtures",
 )
+
+
+# Phase 4C: native compatibility dispatch planning parity.
+def _original_document_policy(scheme, host, url, path):
+    if scheme not in ("http", "https"):
+        return None
+
+    host = host.lower().rstrip(".")
+
+    if not host or _compat_native.compatibility_bypass(url, host, host):
+        return None
+
+    return (
+        host,
+        _compat_native.compatibility_site_policy(host),
+        _compat_native.youtube_compatibility_class(host, path),
+    )
+
+for _scheme in ("http", "https", "file", "data", "about", "ftp"):
+    for _host in (
+        "",
+        ".",
+        "example.com",
+        "WWW.Example.COM.",
+        "éxample.com",
+        "youtube.com",
+        "www.youtube.com",
+        "youtube-nocookie.com",
+        "youtu.be",
+        "googlevideo.com",
+        "youtubei.googleapis.com",
+        "ytimg.com",
+        "youtube.googleapis.com",
+        "browserleaks.com",
+        "www.browserleaks.com",
+        "browseraudit.com",
+        "browseraudit.org",
+        "browserbench.org",
+        "speedometer.dev",
+        "motionmark.io",
+        "jetstream2.net",
+        "web-platform-tests.org",
+        "youtube.com.evil.test",
+        "browserleaks.com.evil.test",
+    ):
+        for _path in ("/", "/api/player", "/youtubei/v1/player"):
+            _url = f"{_scheme}://{_host}{_path}"
+
+            assert (
+                _compat_native.compatibility_document_policy(
+                    _scheme, _host, _url, _path
+                )
+                == _original_document_policy(
+                    _scheme, _host, _url, _path
+                )
+            ), (_scheme, _host, _path)
+
+_compat_plan_rules = [
+    "",
+    "example.com##+js(darkelf-hide-ad-labels)",
+    "example.com##+js(darkelf-hide-sponsored)",
+    "example.com##+js(darkelf-hide-ad-slots)",
+    "example.com##div.ad:has-text(Sponsored)",
+    "example.com##div:has(.ad)",
+    "example.com##div.ad:has-text(/Sponsored|Promoted/):not(.safe):upward(1)",
+    "example.com##+js(eval,alert)",
+    "example.com##+js(darkelf-hide-sponsored)\nexample.com#@#+js(darkelf-hide-sponsored)",
+    "example.com##+js(darkelf-hide-ad-labels)\nexample.com##div.ad:has-text(Sponsored)",
+    "example.com##+js(darkelf-hide-sponsored)\nexample.com##+js(darkelf-hide-ad-slots)",
+]
+
+for _host in (
+    "example.com",
+    "sub.example.com",
+    "example.com.evil.test",
+    "youtube.com",
+    "googlevideo.com",
+    "ytimg.com",
+):
+    for _rules in _compat_plan_rules:
+        _url = f"https://{_host}/"
+
+        _expected_expanded = []
+
+        for _program in _compat_native.expanded_scriptlets(_host, _rules):
+            _generated = _compat_native.compatibility_expanded_source(
+                _host, _program
+            )
+            if _generated is not None:
+                _expected_expanded.append(_generated)
+
+        assert (
+            _compat_native.compatibility_expanded_plan(_host, _rules)
+            == _expected_expanded
+        ), (_host, _rules)
+
+        for _flag in ("0", "1", "", "true"):
+            _legacy = _compat_native.compatibility_scriptlets(
+                _host, _rules
+            )
+
+            _expected_legacy = list(_legacy)
+
+            if (
+                _flag == "1"
+                and _compat_native.compatibility_procedural_allowed(_host)
+            ):
+                _selected = [
+                    (base, op, arg)
+                    for base, op, arg in
+                    _compat_native.procedural_rules(_host, _rules)
+                    if op != "chain"
+                    and not (op == "has-text" and arg.startswith("/"))
+                ]
+
+                if _selected:
+                    _expected_legacy.append(
+                        _compat_native.compatibility_procedural_source(
+                            _selected, _url
+                        )
+                    )
+
+            _expected_legacy = [
+                _compat_native.compatibility_guard_source(_host, item)
+                for item in _expected_legacy
+            ]
+
+            assert (
+                _compat_native.compatibility_legacy_plan(
+                    _host, _url, _rules, _legacy, _flag
+                )
+                == _expected_legacy
+            ), (_host, _rules, _flag)
+
+print("PASS: Phase 4C compatibility dispatch planning parity")

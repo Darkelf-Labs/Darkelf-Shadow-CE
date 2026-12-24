@@ -74,13 +74,12 @@ def install_compatibility(page):
             return
         try:
             url = page.url()
-            if url.scheme() not in ("http", "https"):
+            decision = native.compatibility_document_policy(
+                url.scheme(), url.host(), url.toString(), url.path()
+            )
+            if decision is None:
                 return
-            host = url.host().lower().rstrip(".")
-            if not host or native.compatibility_bypass(url.toString(), host, host):
-                return
-            classification = native.youtube_compatibility_class(host, url.path())
-            policy = native.compatibility_site_policy(host)
+            host, policy, classification = decision
             if classification != "ordinary" or policy != "trusted-scriptlets-only":
                 print(f"[Darkelf Compatibility] {host} policy={policy} class={classification}; existing behavior preserved")
                 return
@@ -90,22 +89,15 @@ def install_compatibility(page):
             scripts = native.compatibility_scriptlets(host, rules)
             # Local rules only; never queue expanded programs with legacy scripts.
             if _expanded_allowed(host):
-                selected = native.expanded_scriptlets(host, _read_local())
-                for program in selected:
-                    source = _expanded_source(host, program)
-                    if source is not None:
-                        page.runJavaScript(source, QWebEngineScript.ScriptWorldId.ApplicationWorld.value)
-                        print(f"[Darkelf Compatibility] expanded dispatched host={host}")
-            if os.environ.get("DARKELF_PROCEDURAL") == "1" and _procedural_allowed(host):
-                # Keep the validated single-operator executor; defer new native syntax.
-                selected = native.compatibility_filter_procedural(
-                    native.procedural_rules(host, rules)
-                )
-                if selected:
-                    scripts.append(_procedural_source(selected, url.toString()))
+                for source in native.compatibility_expanded_plan(host, _read_local()):
+                    page.runJavaScript(source, QWebEngineScript.ScriptWorldId.ApplicationWorld.value)
+                    print(f"[Darkelf Compatibility] expanded dispatched host={host}")
+            scripts = native.compatibility_legacy_plan(
+                host, url.toString(), rules, scripts,
+                os.environ.get("DARKELF_PROCEDURAL", ""),
+            )
             for source in scripts:
-                # Recheck the actual document in the isolated world, not just Qt's URL.
-                page.runJavaScript(_guard_source(host, source), QWebEngineScript.ScriptWorldId.ApplicationWorld.value)
+                page.runJavaScript(source, QWebEngineScript.ScriptWorldId.ApplicationWorld.value)
             print(f"[Darkelf Compatibility] {host} policy={policy} class={classification} scriptlets={len(scripts)}")
         except Exception as error:
             print(f"[Darkelf Compatibility] page integration error={error}")
