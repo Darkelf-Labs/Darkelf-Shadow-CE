@@ -305,6 +305,10 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(browser_utils::download_filename_parts, m)?)?;
     m.add_function(wrap_pyfunction!(
+        browser_utils::navigator_platform_value,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         browser_storage::profile_website_stores,
         m
     )?)?;

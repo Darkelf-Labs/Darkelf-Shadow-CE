@@ -2160,3 +2160,131 @@ print(
     "PASS: Phase 6D storage policy parity "
     f"({_phase6d_cases:,} cases)"
 )
+
+
+# ===== Phase 6E navigator platform parity =====
+
+from itertools import product as _phase6e_product
+import darkelf_native as _phase6e_native
+
+
+def _phase6e_original_platform(system, machine, fallback):
+    machine = machine.lower()
+
+    if system == "Darwin":
+        return "MacIntel"
+
+    if system == "Windows":
+        return "Win32"
+
+    if system == "Linux":
+        if "aarch64" in machine or "arm" in machine:
+            return "Linux aarch64"
+        if "x86_64" in machine or "amd64" in machine:
+            return "Linux x86_64"
+        return "Linux"
+
+    return fallback
+
+
+_phase6e_systems = [
+    "Darwin",
+    "Windows",
+    "Linux",
+    "FreeBSD",
+    "OpenBSD",
+    "NetBSD",
+    "Android",
+    "SunOS",
+    "AIX",
+    "CYGWIN_NT",
+    "darwin",
+    "windows",
+    "linux",
+    "LINUX",
+    " Linux",
+    "Linux ",
+    "",
+    "Unknown",
+    "未知",
+    "Linux\x00",
+]
+
+_phase6e_machines = [
+    "aarch64",
+    "AARCH64",
+    "arm",
+    "ARM",
+    "arm64",
+    "ARM64",
+    "armv7l",
+    "armv8l",
+    "x86_64",
+    "X86_64",
+    "amd64",
+    "AMD64",
+    "i386",
+    "i686",
+    "x86",
+    "riscv64",
+    "ppc64le",
+    "s390x",
+    "mips64",
+    "loongarch64",
+    "arm-amd64",
+    "amd64-arm",
+    "x86_64-aarch64",
+    "aarch64-x86_64",
+    "custom-arm-platform",
+    "custom-amd64-platform",
+    " arm64 ",
+    "amd64\x00",
+    "ARM\u0130",
+    "架构",
+    "",
+    "unknown",
+]
+
+_phase6e_fallbacks = [
+    "darwin",
+    "win32",
+    "linux",
+    "freebsd",
+    "openbsd",
+    "custom-platform",
+    "",
+    "未知",
+    "platform\x00",
+]
+
+_phase6e_cases = 0
+
+for system, machine, fallback in _phase6e_product(
+    _phase6e_systems,
+    _phase6e_machines,
+    _phase6e_fallbacks,
+):
+    expected = _phase6e_original_platform(
+        system, machine, fallback
+    )
+
+    actual = _phase6e_native.navigator_platform_value(
+        system,
+        machine.lower(),
+        fallback,
+    )
+
+    assert actual == expected, (
+        system,
+        machine,
+        fallback,
+        expected,
+        actual,
+    )
+
+    _phase6e_cases += 1
+
+print(
+    "PASS: Phase 6E navigator platform parity "
+    f"({_phase6e_cases:,} cases)"
+)
