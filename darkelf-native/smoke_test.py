@@ -2025,3 +2025,138 @@ print(
     f"PASS: Phase 6C PQ coordination parity "
     f"({_phase6c_cases} cases)"
 )
+
+
+# ===== Phase 6D storage policy parity =====
+
+import darkelf_native as _phase6d_native
+
+_phase6d_cases = 0
+
+def _phase6d_original_holders(lines):
+    holders = set()
+
+    for line in lines:
+        fields = line.split()
+
+        if len(fields) >= 2:
+            holders.add(
+                f"{fields[0]} (PID {fields[1]})"
+            )
+
+    return ", ".join(sorted(holders)) or "unknown process"
+
+
+_phase6d_diagnostics = [
+    [],
+    [""],
+    [" "],
+    ["invalid"],
+    ["Darkelf 123"],
+    ["Darkelf 123 user /private/path"],
+    ["WebEngine 456", "Darkelf 123"],
+    ["Darkelf 123", "Darkelf 123"],
+    ["Darkelf 123", "Darkelf 456"],
+    ["Darkelf 10", "Darkelf 2"],
+    ["  Darkelf   123  "],
+    ["Darkelf\t123"],
+    ["Darkelf\n123"],
+    ["浏览器 123", "暗影 456"],
+    ["Élf 123", "Elf 456"],
+    ["Darkelf \ufffd"],
+    ["\ufffd 123"],
+    ["\x00 123"],
+    ["invalid", "", "Darkelf 123"],
+    ["Darkelf -1"],
+    ["Darkelf unknown"],
+    ["Darkelf 123 /secret/path"],
+]
+
+for lines in _phase6d_diagnostics:
+    expected = _phase6d_original_holders(lines)
+    actual = _phase6d_native.storage_lock_holders(lines)
+
+    assert actual == expected, (
+        lines,
+        expected,
+        actual,
+    )
+
+    _phase6d_cases += 1
+
+print("PASS: Storage diagnostic formatting parity")
+
+# Exhaustive Unicode scalar whitespace classification.
+# Surrogates are excluded because Rust strings require valid UTF-8.
+
+_phase6d_unicode_cases = 0
+
+for codepoint in range(0x110000):
+    if 0xD800 <= codepoint <= 0xDFFF:
+        continue
+
+    character = chr(codepoint)
+    lines = [f"Darkelf{character}123"]
+
+    expected = _phase6d_original_holders(lines)
+    actual = _phase6d_native.storage_lock_holders(lines)
+
+    assert actual == expected, (
+        hex(codepoint),
+        expected,
+        actual,
+    )
+
+    _phase6d_unicode_cases += 1
+
+_phase6d_cases += _phase6d_unicode_cases
+
+print(
+    "PASS: Exhaustive Unicode scalar parity "
+    f"({_phase6d_unicode_cases:,} cases)"
+)
+
+# Preserve the existing timestamp-to-filename conversion.
+
+_phase6d_timestamps = [
+    0,
+    1,
+    -1,
+    1798070400,
+    2147483647,
+    2147483648,
+    4294967295,
+    4294967296,
+    2**63 - 1,
+    -(2**63),
+    10**100,
+    -(10**100),
+]
+
+_phase6d_timestamps.extend(range(-1000, 1001))
+
+for timestamp in _phase6d_timestamps:
+    expected = f"darkelf_snapshot_{timestamp}.png"
+
+    actual = _phase6d_native.snapshot_filename(
+        str(timestamp)
+    )
+
+    assert actual == expected
+
+    _phase6d_cases += 1
+
+print("PASS: Snapshot filename parity")
+
+# Verify that diagnostic formatting omits trailing path fields.
+
+assert _phase6d_native.storage_lock_holders([
+    "Darkelf 123 user /private/secret/profile"
+]) == "Darkelf (PID 123)"
+
+print("PASS: Storage diagnostic path omission")
+
+print(
+    "PASS: Phase 6D storage policy parity "
+    f"({_phase6d_cases:,} cases)"
+)

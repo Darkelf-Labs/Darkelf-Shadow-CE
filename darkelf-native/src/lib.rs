@@ -308,6 +308,8 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         browser_storage::profile_website_stores,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(browser_storage::storage_lock_holders, m)?)?;
+    m.add_function(wrap_pyfunction!(browser_storage::snapshot_filename, m)?)?;
     m.add_function(wrap_pyfunction!(browser_backend::browser_backend_info, m)?)?;
     m.add_function(wrap_pyfunction!(
         browser_backend::browser_backend_capabilities,

@@ -50,6 +50,7 @@ from PySide6.QtWebEngineCore import (
 
 from darkelf_native import bookmark_display_path, bookmark_display_fallback
 from darkelf_native import profile_website_stores
+from darkelf_native import storage_lock_holders, snapshot_filename
 from shiboken6 import delete, isValid
 
 from shadow.utils import (
@@ -92,12 +93,9 @@ def _wipe_closed_profile_storage(root):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             # Report process names/PIDs, not website paths or browsing data.
-            holders = set()
-            for line in last_opened.decode(errors="replace").splitlines()[1:]:
-                fields = line.split()
-                if len(fields) >= 2:
-                    holders.add(f"{fields[0]} (PID {fields[1]})")
-            detail = ", ".join(sorted(holders)) or "unknown process"
+            detail = storage_lock_holders(
+                last_opened.decode(errors="replace").splitlines()[1:]
+            )
             raise RuntimeError(f"Website storage remains locked by {detail}; cleanup did not complete.")
         check = QProcess()
         check.setProgram("/usr/sbin/lsof")
@@ -823,7 +821,7 @@ class BrowserFeaturesMixin:
         snap_dir = self._ensure_snapshot_dir()
 
         # Filename
-        filename = f"darkelf_snapshot_{int(time.time())}.png"
+        filename = snapshot_filename(str(int(time.time())))
         path = os.path.join(snap_dir, filename)
 
         # Save image
