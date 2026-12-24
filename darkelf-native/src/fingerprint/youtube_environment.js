@@ -4,13 +4,19 @@
 
         (() => {
             try {
-                const host = location.hostname || "";
+                const host = (location.hostname || "")
+                    .toLowerCase()
+                    .replace(/\.$/, "");
+
+                const isDomain = (domain) =>
+                    host === domain ||
+                    host.endsWith("." + domain);
 
                 const isYouTube =
-                    host.includes("youtube.com") ||
-                    host.includes("youtu.be") ||
-                    host.includes("ytimg.com") ||
-                    host.includes("googlevideo.com");
+                    isDomain("youtube.com") ||
+                    isDomain("youtu.be") ||
+                    isDomain("ytimg.com") ||
+                    isDomain("googlevideo.com");
 
                 if (!isYouTube) return;
 
