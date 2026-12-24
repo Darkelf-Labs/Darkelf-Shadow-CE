@@ -15,7 +15,6 @@ from darkelf_native import (
     sentinel_high_risk_tld,
     sentinel_token_present,
     sentinel_passive_hits,
-    sentinel_intrusion_hits,
 )
 
 
@@ -314,11 +313,14 @@ class DarkelfMiniAISentinel:
         # Apply most string patterns to query+path+fragment, not full URL (domain can contain misleading substrings).
         focus = f"{path}?{query}#{fragment}"
 
-        matches, tools, regex_hits = sentinel_intrusion_hits(
-            focus, f"{path}&{query}#{fragment}", list(self.intrusion_patterns.items()), self.hacker_tools
-        )
-        threats, risk = self._native_state.classify_intrusion(
-            matches, tools, regex_hits, domain, self.high_risk_domains, sorted(self.high_risk_tlds)
+        threats, risk = self._native_state.evaluate_intrusion(
+            focus,
+            f"{path}&{query}#{fragment}",
+            domain,
+            list(self.intrusion_patterns.items()),
+            self.hacker_tools,
+            self.high_risk_domains,
+            sorted(self.high_risk_tlds),
         )
         event["threats"].extend(threats)
         event["risk_level"] = risk
@@ -340,12 +342,16 @@ class DarkelfMiniAISentinel:
             self.fingerprint_apis[k] += 1
 
         last1s = self._anomaly_windows.request_count(now)
-        trusted_domain = any(self._domain_matches(domain, d) for d in self.trusted_cdn_domains)
-        is_static_asset = any(path.endswith(ext) for ext in self.static_extensions)
+        exempt = self._native_state.anomaly_exempt(
+            domain,
+            path,
+            sorted(self.trusted_cdn_domains),
+            list(self.static_extensions),
+        )
         threats, risk = self._native_state.classify_anomaly(
             (last1s, len(self.redirects)),
             (self.anomaly_threshold, self.flood_threshold),
-            trusted_domain or is_static_asset,
+            exempt,
             event["risk_level"],
         )
         event["threats"].extend(threats)
@@ -363,11 +369,9 @@ class DarkelfMiniAISentinel:
         # -------------------------
         # 5) Lockdown trigger
         # -------------------------
-        real_attack = any(
-            kw in t.upper() for t in event.get("threats", []) for kw in ("INTRUSION", "MALWARE", "EXPLOIT", "TOOL")
-        )
-
-        if event.get("risk_level") == "critical" and real_attack:
+        if self._native_state.critical_event_eligible(
+            event["risk_level"], event["threats"]
+        ):
             engaged, panic = self._native_state.record_critical(
                 now, self.CRITICAL_WINDOW_SECONDS, self.lockdown_threshold, self.panic_threshold
             )

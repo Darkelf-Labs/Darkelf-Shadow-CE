@@ -922,3 +922,145 @@ for _host in (
             ), (_host, _rules, _flag)
 
 print("PASS: Phase 4C compatibility dispatch planning parity")
+
+
+# Phase 5A: native MiniAI evaluation parity.
+import darkelf_native as _phase5_native  # noqa: E402
+
+_phase5_old = _phase5_native.NativeSentinelState()
+_phase5_new = _phase5_native.NativeSentinelState()
+
+_phase5_patterns = [
+    ("sql_injection", ["test-sql-indicator"]),
+    ("xss", ["test-xss-indicator"]),
+    ("malware", ["test-malware-indicator"]),
+    ("phishing", ["test-phishing-indicator"]),
+]
+
+_phase5_tools = ["test-tool"]
+_phase5_domains = ["tracker.example"]
+_phase5_tlds = [".tk", ".ml"]
+
+for _round in range(5):
+    for _focus in (
+        "/ordinary?#",
+        "/test-sql-indicator?#",
+        "/test-xss-indicator?#",
+        "/test-malware-indicator?#",
+        "/test-phishing-indicator?#",
+        "/test-tool?#",
+        "/test-toolkit?#",
+        "/test-xss-indicator/test-malware-indicator?#",
+    ):
+        for _domain in (
+            "example.com",
+            "tracker.example",
+            "sub.tracker.example",
+            "tracker.example.invalid",
+            "example.tk",
+            "",
+        ):
+            _matches, _tools, _regex = (
+                _phase5_native.sentinel_intrusion_hits(
+                    _focus,
+                    _focus,
+                    _phase5_patterns,
+                    _phase5_tools,
+                )
+            )
+
+            _expected = _phase5_old.classify_intrusion(
+                _matches,
+                _tools,
+                _regex,
+                _domain,
+                _phase5_domains,
+                _phase5_tlds,
+            )
+
+            _actual = _phase5_new.evaluate_intrusion(
+                _focus,
+                _focus,
+                _domain,
+                _phase5_patterns,
+                _phase5_tools,
+                _phase5_domains,
+                _phase5_tlds,
+            )
+
+            assert _actual == _expected
+            assert (
+                _phase5_old.intrusion_attempts
+                == _phase5_new.intrusion_attempts
+            )
+            assert (
+                _phase5_old.threat_score()
+                == _phase5_new.threat_score()
+            )
+
+for _risk in ("low", "medium", "high", "critical"):
+    for _threats in (
+        [],
+        ["TRACKER"],
+        ["DOMAIN_CACHE"],
+        ["FINGERPRINT:canvas"],
+        ["INTRUSION:test"],
+        ["malware"],
+        ["EXPLOIT"],
+        ["TOOL:test"],
+        ["ANOMALY:REQUEST_FLOOD"],
+        ["TRACKER", "intrusion:test"],
+    ):
+        _expected = _risk == "critical" and any(
+            kw in t.upper()
+            for t in _threats
+            for kw in ("INTRUSION", "MALWARE", "EXPLOIT", "TOOL")
+        )
+
+        assert (
+            _phase5_new.critical_event_eligible(
+                _risk, _threats
+            )
+            == _expected
+        )
+
+for _domain in (
+    "",
+    "youtube.com",
+    "www.youtube.com",
+    "youtube.com.invalid",
+    "example.com",
+    "gstatic.com",
+):
+    for _path in (
+        "/",
+        "/index.html",
+        "/image.png",
+        "/style.css",
+        "/image.png.html",
+        "/font.woff2",
+    ):
+        _trusted = ["youtube.com", "gstatic.com"]
+        _extensions = [".png", ".css", ".woff2"]
+
+        _expected = any(
+            _phase5_native.sentinel_domain_matches(
+                _domain, candidate
+            )
+            for candidate in _trusted
+        ) or any(
+            _path.endswith(ext)
+            for ext in _extensions
+        )
+
+        assert (
+            _phase5_new.anomaly_exempt(
+                _domain,
+                _path,
+                _trusted,
+                _extensions,
+            )
+            == _expected
+        )
+
+print("PASS: Phase 5A native MiniAI evaluation parity")

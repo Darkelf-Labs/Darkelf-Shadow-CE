@@ -478,6 +478,56 @@ impl NativeSentinelState {
         (threats, risk)
     }
 
+    /// Evaluate ordered intrusion indicators and update native counters.
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate_intrusion(
+        &mut self,
+        focus: &str,
+        tool_focus: &str,
+        domain: &str,
+        patterns: Vec<(String, Vec<String>)>,
+        tools: Vec<String>,
+        bad_domains: Vec<String>,
+        tlds: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let (matches, tools, regex_hits) =
+            crate::miniai::sentinel_intrusion_hits(focus, tool_focus, patterns, tools);
+
+        self.classify_intrusion(
+            matches,
+            tools,
+            regex_hits.into_iter().map(str::to_owned).collect(),
+            domain,
+            bad_domains,
+            tlds,
+        )
+    }
+
+    /// Apply the existing critical-event eligibility rule.
+    fn critical_event_eligible(&self, risk: &str, threats: Vec<String>) -> bool {
+        risk == "critical"
+            && threats.iter().any(|threat| {
+                let upper = threat.to_uppercase();
+                ["INTRUSION", "MALWARE", "EXPLOIT", "TOOL"]
+                    .iter()
+                    .any(|keyword| upper.contains(keyword))
+            })
+    }
+
+    /// Preserve trusted CDN and static asset anomaly exemptions.
+    fn anomaly_exempt(
+        &self,
+        domain: &str,
+        path: &str,
+        trusted_domains: Vec<String>,
+        static_extensions: Vec<String>,
+    ) -> bool {
+        trusted_domains
+            .iter()
+            .any(|candidate| crate::miniai::sentinel_domain_matches(domain, candidate))
+            || static_extensions.iter().any(|ext| path.ends_with(ext))
+    }
+
     fn threat_score(&self) -> u64 {
         self.tracker_hits
             + self.suspicious_hits
