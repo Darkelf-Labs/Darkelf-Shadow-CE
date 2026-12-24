@@ -114,6 +114,18 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lifecycle::subscription_plan_metadata, m)?)?;
     m.add_function(wrap_pyfunction!(supplemental::supplemental_match, m)?)?;
     m.add_function(wrap_pyfunction!(compatibility::compatibility_bypass, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_procedural_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_expanded_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_filter_procedural,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(download::download_filter_list, m)?)?;
     m.add_function(wrap_pyfunction!(download::filter_site_key, m)?)?;
     m.add_function(wrap_pyfunction!(

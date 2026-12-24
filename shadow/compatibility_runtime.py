@@ -18,24 +18,10 @@ _RULES = ""
 _SOURCES = ("ublock-filters", "ublock-quick-fixes")
 
 
-_PROTECTED_DOMAINS = (
-    "youtube.com",
-    "youtube-nocookie.com",
-    "youtu.be",
-    "googlevideo.com",
-    "youtubei.googleapis.com",
-    "ytimg.com",
-    "youtube.googleapis.com",
-)
 
 
 def _procedural_allowed(host):
-    host = host.lower().rstrip(".")
-    return (
-        bool(host)
-        and not any(host == domain or host.endswith("." + domain) for domain in _PROTECTED_DOMAINS)
-        and native.compatibility_site_policy(host) == "trusted-scriptlets-only"
-    )
+    return native.compatibility_procedural_allowed(host)
 
 
 def _read_local():
@@ -113,11 +99,9 @@ def install_compatibility(page):
                         print(f"[Darkelf Compatibility] expanded dispatched host={host}")
             if os.environ.get("DARKELF_PROCEDURAL") == "1" and _procedural_allowed(host):
                 # Keep the validated single-operator executor; defer new native syntax.
-                selected = [
-                    (base, op, arg)
-                    for base, op, arg in native.procedural_rules(host, rules)
-                    if op != "chain" and not (op == "has-text" and arg.startswith("/"))
-                ]
+                selected = native.compatibility_filter_procedural(
+                    native.procedural_rules(host, rules)
+                )
                 if selected:
                     scripts.append(_procedural_source(selected, url.toString()))
             for source in scripts:
@@ -208,10 +192,11 @@ def _procedural_source(rules, expected_url):
 
 def _expanded_allowed(host):
     """Explicit exact-host execution opt-in for local rules only."""
-    if os.environ.get("DARKELF_EXPANDED_SCRIPTLETS") != "1":
-        return False
-    allowed = {h.strip().lower().rstrip(".") for h in os.environ.get("DARKELF_EXPANDED_HOSTS", "").split(",") if h.strip()}
-    return host in allowed and native.compatibility_site_policy(host) == "trusted-scriptlets-only"
+    return native.compatibility_expanded_allowed(
+        host,
+        os.environ.get("DARKELF_EXPANDED_SCRIPTLETS", ""),
+        os.environ.get("DARKELF_EXPANDED_HOSTS", ""),
+    )
 
 
 _EXPANDED_CSS = (

@@ -640,3 +640,122 @@ for _host, _domain, _expected in _domain_cases:
     ) == _expected
 
 print("Native privacy domain matching parity passed")
+
+
+# Phase 4A: compatibility policy regression tests.
+import darkelf_native as _compat_native
+
+_protected_domains = (
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtu.be",
+    "googlevideo.com",
+    "youtubei.googleapis.com",
+    "ytimg.com",
+    "youtube.googleapis.com",
+)
+
+def _original_procedural_allowed(host):
+    host = host.lower().rstrip(".")
+    return (
+        bool(host)
+        and not any(
+            host == domain or host.endswith("." + domain)
+            for domain in _protected_domains
+        )
+        and _compat_native.compatibility_site_policy(host)
+        == "trusted-scriptlets-only"
+    )
+
+def _original_expanded_allowed(host, enabled, hosts):
+    if enabled != "1":
+        return False
+    allowed = {
+        h.strip().lower().rstrip(".")
+        for h in hosts.split(",")
+        if h.strip()
+    }
+    return (
+        host in allowed
+        and _compat_native.compatibility_site_policy(host)
+        == "trusted-scriptlets-only"
+    )
+
+_compat_hosts = [
+    "",
+    ".",
+    "example.com",
+    "www.example.com",
+    "EXAMPLE.COM",
+    "example.com.",
+    "example.com.evil.test",
+    "notyoutube.com",
+    "youtube.com.evil.test",
+    "browserleaks.com",
+    "github.com",
+    "ÉXAMPLE.COM",
+    "éxample.com",
+]
+
+for _domain in _protected_domains:
+    _compat_hosts.extend([
+        _domain,
+        "www." + _domain,
+        _domain.upper(),
+        _domain + ".",
+        _domain + ".evil.test",
+    ])
+
+for _host in _compat_hosts:
+    assert (
+        _compat_native.compatibility_procedural_allowed(_host)
+        == _original_procedural_allowed(_host)
+    ), _host
+
+    for _flag in ["", "0", "1", "true", " 1"]:
+        for _allowed in [
+            "",
+            "example.com",
+            " EXAMPLE.COM. , github.com ",
+            "youtube.com,googlevideo.com",
+            "www.example.com",
+            "éxample.com",
+            ".,, ",
+            _host,
+        ]:
+            assert (
+                _compat_native.compatibility_expanded_allowed(
+                    _host, _flag, _allowed
+                )
+                == _original_expanded_allowed(
+                    _host, _flag, _allowed
+                )
+            ), (_host, _flag, _allowed)
+
+_compat_rules = [
+    ("div", "has", ".ad"),
+    ("div", "not", ".content"),
+    ("div", "chain", "anything"),
+    ("div", "has-text", "/advertisement/"),
+    ("div", "has-text", "advertisement"),
+    ("div", "has-text", ""),
+    ("div", "upward", "2"),
+    ("div", "matches-css", "display:none"),
+    ("div", "min-text-length", "20"),
+]
+
+_expected_rules = [
+    (base, op, arg)
+    for base, op, arg in _compat_rules
+    if op != "chain"
+    and not (op == "has-text" and arg.startswith("/"))
+]
+
+assert (
+    _compat_native.compatibility_filter_procedural(_compat_rules)
+    == _expected_rules
+)
+
+assert _compat_native.compatibility_filter_procedural([]) == []
+
+print("PASS: Phase 4A compatibility policy parity")
