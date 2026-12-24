@@ -583,7 +583,7 @@ _privacy_expected = {
     "geolocation": "901fd4cca4ab7195860a0979d6d91e06560b5816a6da0d58bad1069d6e36249f",
     "human_verification": "78d143e42dd82a7b2517c3ea52f264741325f0be7efb4631cf1a5815289c74ba",
     "resize_observer": "23cc6f24d0d02a9b1a0c5016cc5e43a4ab38d4a159ce9607539b2bcbc65362a6",
-    "youtube_environment": "1dce59beeaad370dda1e66aeb84f41f594a5dc94c59eeb62366efdbc3bc20bc0",
+    "youtube_environment": "756d11a40fac08dea4d89d531258fb91185cc317fe1aa7a7a99232bb30dd357d",
 }
 for _kind, _expected in _privacy_expected.items():
     _actual = _privacy_hashlib.sha256(_privacy_native.fingerprint_script(_kind).encode("utf-8")).hexdigest()
