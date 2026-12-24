@@ -1818,3 +1818,114 @@ print(
     f"{_phase6_count:,}",
     "cases",
 )
+
+
+# ===== Phase 6B filter runtime parity =====
+
+import darkelf_native as _phase6b_native
+
+_phase6b_hosts = [
+    "",
+    "example.com",
+    "EXAMPLE.COM",
+    "example.com.",
+    "localhost",
+    "localhost.localdomain",
+    "127.0.0.1",
+    "192.168.1.1",
+    "::1",
+    "2001:db8::1",
+    "例子.example",
+    "xn--bcher-kva.example",
+    "bücher.example",
+    "youtube.com",
+    "googlevideo.com",
+    " ",
+]
+
+_phase6b_resources = [
+    None,
+    "",
+    "document",
+    "subdocument",
+    "script",
+    "stylesheet",
+    "image",
+    "xmlhttprequest",
+    "websocket",
+    "media",
+    "font",
+    "object",
+    "ping",
+    "other",
+    "csp_report",
+    "DOCUMENT",
+    "Document",
+    "unknown",
+    " ",
+]
+
+_phase6b_flags = [
+    None,
+    "",
+    "0",
+    "1",
+    "2",
+    "-1",
+    "01",
+    "true",
+    "TRUE",
+    "false",
+    "yes",
+    "no",
+    "enabled",
+    "disabled",
+    " 1",
+    "1 ",
+    "1\n",
+    "\t1",
+    "１",
+    "١",
+]
+
+_phase6b_cases = 0
+
+for host in _phase6b_hosts:
+    for resource in _phase6b_resources:
+        expected = bool(
+            host and resource and resource != "document"
+        )
+
+        actual = _phase6b_native.filter_request_eligible(
+            host,
+            resource,
+        )
+
+        assert actual == expected, (
+            host,
+            resource,
+            expected,
+            actual,
+        )
+
+        _phase6b_cases += 1
+
+for flag in _phase6b_flags:
+    expected = flag == "1"
+
+    actual = (
+        _phase6b_native.filter_optional_engine_enabled(flag)
+    )
+
+    assert actual == expected, (
+        flag,
+        expected,
+        actual,
+    )
+
+    _phase6b_cases += 1
+
+print(
+    f"PASS: Phase 6B filter runtime parity "
+    f"({_phase6b_cases} cases)"
+)

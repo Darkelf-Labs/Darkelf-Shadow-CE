@@ -43,6 +43,7 @@ mod digest_hex;
 mod domains;
 mod download;
 mod engine;
+mod filter_runtime_policy;
 mod filterlists;
 mod fingerprint;
 mod icons;
@@ -102,6 +103,14 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(domains::registrable_domain, m)?)?;
     m.add_function(wrap_pyfunction!(domains::third_party_check, m)?)?;
     m.add_function(wrap_pyfunction!(filterlists::compile_filterlists, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        filter_runtime_policy::filter_request_eligible,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        filter_runtime_policy::filter_optional_engine_enabled,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(cache::write_compiled_filter, m)?)?;
     m.add_function(wrap_pyfunction!(policy::policy_family_mask, m)?)?;
     m.add_function(wrap_pyfunction!(policy::policy_matches_host_group, m)?)?;
