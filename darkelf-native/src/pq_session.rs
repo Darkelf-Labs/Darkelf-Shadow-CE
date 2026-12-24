@@ -5,6 +5,18 @@ use pyo3::prelude::*;
 use sha3::{Digest, Sha3_512};
 use std::collections::{HashSet, VecDeque};
 
+/// Preserve the original observation resource policy.
+#[pyfunction]
+pub fn pq_observation_allowed(resource: Option<&str>) -> bool {
+    matches!(resource, Some("xmlhttprequest" | "subdocument" | "media"))
+}
+
+/// Generate the initial session chain without changing entropy ownership.
+#[pyfunction]
+pub fn pq_initial_chain(seed: &[u8]) -> String {
+    format!("{:x}", Sha3_512::digest(seed))
+}
+
 #[pyclass]
 #[derive(Default)]
 pub struct NativePQSession {
@@ -117,6 +129,28 @@ impl NativePQSession {
         )
     }
 
+    fn status_snapshot<'py>(
+        &self,
+        py: Python<'py>,
+        now: f64,
+        status: &str,
+        tabs: usize,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let (seed_age, last_update) = self.lifecycle_ages(now);
+        let result = pyo3::types::PyDict::new(py);
+
+        result.set_item("status", status)?;
+        result.set_item("generation", self.generation)?;
+        result.set_item("rekeys", self.rekeys)?;
+        result.set_item("seed_age", seed_age)?;
+        result.set_item("last_update", last_update)?;
+        result.set_item("requests", self.total_requests)?;
+        result.set_item("tabs", tabs)?;
+        result.set_item("observed", self.observed())?;
+
+        Ok(result)
+    }
+
     fn observed(&self) -> usize {
         self.seen.len()
     }
@@ -206,10 +240,78 @@ impl NativePQTabs {
             .fold(0u64, |sum, entry| sum.saturating_add(entry.1))
             > 1
     }
+    fn status(&self) -> &'static str {
+        if self.active() { "active" } else { "standby" }
+    }
+
     fn count(&self) -> usize {
         self.tabs.len()
     }
     fn clear(&mut self) {
         self.tabs.clear();
+    }
+}
+
+#[cfg(test)]
+mod coordination_tests {
+    use super::*;
+
+    #[test]
+    fn observation_resource_policy() {
+        for resource in [
+            None,
+            Some(""),
+            Some("document"),
+            Some("subdocument"),
+            Some("xmlhttprequest"),
+            Some("media"),
+            Some("script"),
+            Some("image"),
+            Some("stylesheet"),
+            Some("websocket"),
+            Some("MEDIA"),
+            Some("other"),
+        ] {
+            assert_eq!(
+                pq_observation_allowed(resource),
+                matches!(
+                    resource,
+                    Some("xmlhttprequest") | Some("subdocument") | Some("media")
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn initial_chain_vector() {
+        assert_eq!(
+            pq_initial_chain(b"abc"),
+            concat!(
+                "b751850b1a57168a5693cd924b6b096e",
+                "08f621827444f70d884f5d0240d2712e",
+                "10e116e9192af3c91a7ec57647e39340",
+                "57340b4cf408d5a56592f8274eec53f0"
+            )
+        );
+    }
+
+    #[test]
+    fn tab_status_transition() {
+        let mut tabs = NativePQTabs::default();
+
+        assert_eq!(tabs.status(), "standby");
+
+        tabs.initialize(&[42u8; 32]);
+
+        assert_eq!(tabs.status(), "standby");
+
+        tabs.update("boot", b"https://example.com")
+            .expect("boot tab must exist");
+
+        assert_eq!(tabs.status(), "active");
+
+        tabs.clear();
+
+        assert_eq!(tabs.status(), "standby");
     }
 }

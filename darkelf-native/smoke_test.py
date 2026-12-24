@@ -1929,3 +1929,99 @@ print(
     f"PASS: Phase 6B filter runtime parity "
     f"({_phase6b_cases} cases)"
 )
+
+
+# ===== Phase 6C PQ coordination parity =====
+
+import hashlib as _phase6c_hashlib
+import darkelf_native as _phase6c_native
+
+_phase6c_cases = 0
+
+_phase6c_seeds = [
+    b"",
+    b"abc",
+    b"\x00" * 32,
+    b"\xff" * 32,
+    bytes(range(256)),
+    "Darkelf Shadow CE".encode("utf-8"),
+    "安全性・暗号化".encode("utf-8"),
+]
+
+for _length in range(1025):
+    _phase6c_seeds.append(
+        bytes(i % 256 for i in range(_length))
+    )
+
+for seed in _phase6c_seeds:
+    expected = _phase6c_hashlib.sha3_512(seed).hexdigest()
+    actual = _phase6c_native.pq_initial_chain(seed)
+
+    assert actual == expected
+    assert len(actual) == 128
+    assert actual == actual.lower()
+
+    _phase6c_cases += 1
+
+print("PASS: Phase 6C exact SHA3-512 chain parity")
+
+_phase6c_resources = [
+    None,
+    "",
+    "document",
+    "subdocument",
+    "xmlhttprequest",
+    "media",
+    "script",
+    "stylesheet",
+    "image",
+    "websocket",
+    "font",
+    "object",
+    "ping",
+    "other",
+    "csp_report",
+    "MEDIA",
+    "XMLHttpRequest",
+    " media",
+    "media ",
+    "unknown",
+]
+
+for resource in _phase6c_resources:
+    expected = resource in (
+        "xmlhttprequest",
+        "subdocument",
+        "media",
+    )
+
+    actual = _phase6c_native.pq_observation_allowed(
+        resource
+    )
+
+    assert actual == expected, (
+        resource,
+        expected,
+        actual,
+    )
+
+    _phase6c_cases += 1
+
+print("PASS: Phase 6C observation eligibility parity")
+
+assert hasattr(
+    _phase6c_native.NativePQSession,
+    "status_snapshot",
+)
+
+assert hasattr(
+    _phase6c_native.NativePQTabs,
+    "status",
+)
+
+print("PASS: Native PQ status API availability")
+
+print(
+    f"PASS: Phase 6C PQ coordination parity "
+    f"({_phase6c_cases} cases)"
+)

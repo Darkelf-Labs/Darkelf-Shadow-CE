@@ -239,6 +239,8 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_class::<sentinel_state::NativeSentinelState>()?;
     m.add_class::<pq_session::NativePQSession>()?;
+    m.add_function(wrap_pyfunction!(pq_session::pq_observation_allowed, m)?)?;
+    m.add_function(wrap_pyfunction!(pq_session::pq_initial_chain, m)?)?;
     m.add_class::<pq_session::NativePQTabs>()?;
     m.add_function(wrap_pyfunction!(merge_cache::load_merged_cache, m)?)?;
     m.add_function(wrap_pyfunction!(scriptlets::scriptlet_domains, m)?)?;
