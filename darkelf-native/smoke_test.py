@@ -1064,3 +1064,145 @@ for _domain in (
         )
 
 print("PASS: Phase 5A native MiniAI evaluation parity")
+
+
+# Phase 5B: trusted homepage authentication parity.
+from collections import deque as _homepage_deque  # noqa: E402
+from hashlib import sha256 as _homepage_sha256  # noqa: E402
+from urllib.parse import (  # noqa: E402
+    quote_from_bytes as _homepage_quote,
+    unquote_to_bytes as _homepage_unquote,
+)
+
+_homepage_state = _phase5_native.NativeSentinelState()
+_homepage_reference = _homepage_deque(maxlen=64)
+_homepage_header = b"data:text/html;charset=utf-8,"
+
+def _homepage_register(html):
+    digest = _homepage_sha256(html.encode("utf-8")).digest()
+    if digest not in _homepage_reference:
+        _homepage_reference.append(digest)
+    _homepage_state.register_homepage(html)
+
+def _homepage_expected(encoded):
+    header, separator, payload = encoded.partition(b",")
+    if not separator or header.lower() != b"data:text/html;charset=utf-8":
+        return False
+    return (
+        _homepage_sha256(_homepage_unquote(payload)).digest()
+        in _homepage_reference
+    )
+
+def _homepage_check(encoded):
+    assert (
+        _homepage_state.is_trusted_homepage(encoded)
+        == _homepage_expected(encoded)
+    ), encoded
+
+_homepage_documents = [
+    "",
+    "<html>Darkelf</html>",
+    "<html>Tiếng Việt</html>",
+    "<html>日本語</html>",
+    "<html>🔒</html>",
+    "a+b",
+    "a b",
+    "a,b",
+    "%",
+    "%2",
+    "%GG",
+    "%2G",
+    "%20",
+    "%2520",
+    "\x00",
+    "\r\n",
+    "é",
+]
+
+for _html in _homepage_documents:
+    _homepage_register(_html)
+
+for _html in _homepage_documents:
+    _payload = _html.encode("utf-8")
+    _quoted = _homepage_quote(
+        _payload, safe=""
+    ).encode("ascii")
+
+    _homepage_check(_homepage_header + _quoted)
+    _homepage_check(_homepage_header.upper() + _quoted)
+    _homepage_check(_homepage_header + _payload)
+
+for _encoded in (
+    b"",
+    b"data:text/html;charset=utf-8",
+    b"data:text/html,",
+    b"data:text/html;charset=utf-8;base64,",
+    b"data:text/plain;charset=utf-8,",
+    b"data:text/html;charset=utf-8 ,",
+    b" data:text/html;charset=utf-8,",
+    b"https://example.com/",
+    _homepage_header + b"%GG",
+    _homepage_header + b"%2",
+    _homepage_header + b"%2G",
+    _homepage_header + b"%00",
+    _homepage_header + b"%ff",
+    _homepage_header + b"\xff",
+    _homepage_header + b"%c3%a9",
+    _homepage_header + b"%C3%A9",
+    _homepage_header + b"a+b",
+    _homepage_header + b"a%20b",
+    _homepage_header + b"%2520",
+    _homepage_header + b"%252520",
+    _homepage_header + b"unregistered document",
+):
+    _homepage_check(_encoded)
+
+# Verify exact capacity, FIFO eviction and duplicate behaviour.
+_homepage_state = _phase5_native.NativeSentinelState()
+_homepage_reference.clear()
+
+for _index in range(64):
+    _homepage_register(f"homepage-{_index}")
+
+_homepage_register("homepage-0")
+_homepage_register("homepage-64")
+
+assert not _homepage_state.is_trusted_homepage(
+    _homepage_header + b"homepage-0"
+)
+
+assert _homepage_state.is_trusted_homepage(
+    _homepage_header + b"homepage-1"
+)
+
+assert _homepage_state.is_trusted_homepage(
+    _homepage_header + b"homepage-64"
+)
+
+for _index in range(65):
+    _homepage_check(
+        _homepage_header + f"homepage-{_index}".encode()
+    )
+
+# Additional eviction cycles.
+for _index in range(65, 150):
+    _homepage_register(f"homepage-{_index}")
+
+    for _probe in range(_index + 1):
+        _homepage_check(
+            _homepage_header + f"homepage-{_probe}".encode()
+        )
+
+# Separate Sentinel instances must not share trusted digests.
+_homepage_other = _phase5_native.NativeSentinelState()
+
+assert not _homepage_other.is_trusted_homepage(
+    _homepage_header + b"homepage-149"
+)
+
+print("PASS: Phase 5B homepage authentication parity")
+print("PASS: UTF-8 and percent decoding")
+print("PASS: Malformed data URL rejection")
+print("PASS: 64-entry FIFO capacity")
+print("PASS: Duplicate registration behaviour")
+print("PASS: Independent Sentinel instances")

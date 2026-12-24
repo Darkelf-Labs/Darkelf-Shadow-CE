@@ -2,7 +2,48 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 
 use pyo3::prelude::*;
+use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
+
+const TRUSTED_HOMEPAGE_CAPACITY: usize = 64;
+
+/// Decode one hexadecimal digit without interpreting UTF-8.
+fn homepage_hex_digit(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Match urllib.parse.unquote_to_bytes semantics:
+/// decode valid escapes once, preserve malformed escapes and plus signs.
+fn homepage_payload_digest(payload: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    let mut i = 0;
+    let mut start = 0;
+
+    while i < payload.len() {
+        if payload[i] == b'%'
+            && i + 2 < payload.len()
+            && let (Some(high), Some(low)) = (
+                homepage_hex_digit(payload[i + 1]),
+                homepage_hex_digit(payload[i + 2]),
+            )
+        {
+            hasher.update(&payload[start..i]);
+            hasher.update([(high << 4) | low]);
+            i += 3;
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+
+    hasher.update(&payload[start..]);
+    hasher.finalize().into()
+}
 
 const LOCKDOWN_SECONDS: f64 = 120.0;
 const PANIC_SECONDS: f64 = 300.0;
@@ -58,6 +99,7 @@ pub struct NativeSentinelState {
     lockdown_triggered_at: Option<f64>,
     #[pyo3(get, set)]
     panic_triggered_at: Option<f64>,
+    trusted_homepages: VecDeque<[u8; 32]>,
     critical_events: VecDeque<f64>,
     events: VecDeque<SecurityEvent>,
     domains: std::collections::HashMap<String, u64>,
@@ -526,6 +568,40 @@ impl NativeSentinelState {
             .iter()
             .any(|candidate| crate::miniai::sentinel_domain_matches(domain, candidate))
             || static_extensions.iter().any(|ext| path.ends_with(ext))
+    }
+
+    /// Register an exact UTF-8 homepage digest.
+    /// Duplicate registrations do not refresh FIFO position.
+    fn register_homepage(&mut self, html: &str) {
+        let digest: [u8; 32] = Sha256::digest(html.as_bytes()).into();
+
+        if self.trusted_homepages.contains(&digest) {
+            return;
+        }
+
+        if self.trusted_homepages.len() >= TRUSTED_HOMEPAGE_CAPACITY {
+            self.trusted_homepages.pop_front();
+        }
+
+        self.trusted_homepages.push_back(digest);
+    }
+
+    /// Authenticate only the existing exact data URL format.
+    fn is_trusted_homepage(&self, encoded_url: &[u8]) -> bool {
+        let Some(separator) = encoded_url.iter().position(|&value| value == b',') else {
+            return false;
+        };
+
+        let header = &encoded_url[..separator];
+
+        if !header.eq_ignore_ascii_case(b"data:text/html;charset=utf-8") {
+            return false;
+        }
+
+        let payload = &encoded_url[separator + 1..];
+        let digest = homepage_payload_digest(payload);
+
+        self.trusted_homepages.contains(&digest)
     }
 
     fn threat_score(&self) -> u64 {

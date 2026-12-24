@@ -4,9 +4,7 @@
 # shadow/miniai.py
 
 import time
-from collections import deque
-from hashlib import sha256
-from urllib.parse import urlparse, unquote, unquote_to_bytes
+from urllib.parse import urlparse, unquote
 
 from darkelf_native import (
     NativeSentinelState,
@@ -117,7 +115,6 @@ class DarkelfMiniAISentinel:
 
     def __init__(self):
         self._native_state = NativeSentinelState()
-        self._trusted_homepages = deque(maxlen=64)
         self.enabled = True
         self._native_state.tracker_hits = 0
         self._native_state.suspicious_hits = 0
@@ -412,15 +409,10 @@ class DarkelfMiniAISentinel:
 
     # Expanded statistics/report as passive mode
     def register_homepage(self, html):
-        digest = sha256(html.encode("utf-8")).digest()
-        if digest not in self._trusted_homepages:
-            self._trusted_homepages.append(digest)
+        self._native_state.register_homepage(html)
 
     def is_trusted_homepage(self, encoded_url):
-        header, separator, payload = encoded_url.partition(b",")
-        if not separator or header.lower() != b"data:text/html;charset=utf-8":
-            return False
-        return sha256(unquote_to_bytes(payload)).digest() in self._trusted_homepages
+        return self._native_state.is_trusted_homepage(encoded_url)
 
     def security_countdown(self):
         return self._native_state.security_remaining_seconds(time.time())
