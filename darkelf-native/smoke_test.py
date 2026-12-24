@@ -1206,3 +1206,165 @@ print("PASS: Malformed data URL rejection")
 print("PASS: 64-entry FIFO capacity")
 print("PASS: Duplicate registration behaviour")
 print("PASS: Independent Sentinel instances")
+
+
+# Phase 5C: exact native threat report parity.
+from urllib.parse import urlparse  # noqa: E402
+
+def _phase5c_reference_report(self):
+    stats = self.get_statistics()
+    uptime_min = stats['uptime_seconds'] / 60
+    if self._native_state.panic_mode_active:
+        lockdown_status = '🚨 PANIC'
+    elif stats['lockdown']['active']:
+        lockdown_status = '🔴 LOCKDOWN'
+    else:
+        lockdown_status = '🟢 STANDBY'
+    sorted_domains = self._native_state.domain_report([urlparse(url).netloc or 'unknown' for url in self._native_state.event_urls()])
+    report = f"\n╔══════════════════════════════════════════════════════════╗\n║         DARKELF MiniAI - THREAT REPORT                   ║\n╚══════════════════════════════════════════════════════════╝\nSession Uptime:     {uptime_min:.1f} min\nTotal Events:       {stats['total_events']}\nUnique Domains:     {stats['unique_domains']}\nLockdown Status:    {lockdown_status}\nTHREAT SUMMARY:\n├─ Trackers:        {stats['threats']['trackers']}\n├─ Suspicious:      {stats['threats']['suspicious']}\n├─ Malware:         {stats['threats']['malware']}\n├─ Exploits:        {stats['threats']['exploits']}\n├─ Intrusions:      {stats['threats']['intrusions']}\n├─ HTTP Blocks:     {stats['threats'].get('http_blocks', 0)}\n└─ Fingerprinting:  {stats['threats']['fingerprinting']}\nFINGERPRINTING DEFENSE STATUS:\n├─ Canvas:          {stats['fingerprinting_apis']['canvas']} attempts → NOISE\n├─ WebGL:           {stats['fingerprinting_apis']['webgl']} attempts → SPOOFED\n├─ Audio:           {stats['fingerprinting_apis']['audio']} attempts → ZEROED\n├─ Font:            {stats['fingerprinting_apis']['font']} attempts → HIDDEN\n├─ Battery:         {stats['fingerprinting_apis']['battery']} attempts → SPOOFED\n├─ Geolocation:     {stats['fingerprinting_apis']['geolocation']} attempts → BLOCKED\n├─ Media Devices:   {stats['fingerprinting_apis']['media_devices']} attempts → EMPTY\n└─ WebRTC:          {stats['fingerprinting_apis']['webrtc']} attempts → DISABLED\nTOP 10 THREAT DOMAINS:\n"
+    for i, (dom, threats) in enumerate(sorted_domains[:10], 1):
+        tracker_icon = '🔴' if threats['trackers'] > 0 else '⚪'
+        fp_icon = '🟡' if threats['fingerprinting'] > 0 else '⚪'
+        malware_icon = '🚨' if threats['malware'] > 0 else '⚪'
+        intrusion_icon = '⛔' if threats['intrusions'] > 0 else '⚪'
+        http_icon = '🔒' if threats['http_blocks'] > 0 else '⚪'
+        risk_color = {'critical': '🔴', 'high': '🟠', 'medium': '🟡', 'low': '⚪'}.get(threats['risk_level'], '⚪')
+        report += f"\n{i:2d}. {risk_color} {dom[:45]:<45}\n    Track: {tracker_icon} {threats['trackers']:2d} | FP: {fp_icon} {threats['fingerprinting']:2d} | Mal: {malware_icon} {threats['malware']:2d} | Intru: {intrusion_icon} {threats['intrusions']:2d} | HTTP: {http_icon} {threats['http_blocks']:2d}"
+    report += f"\n\nRECENT HIGH-RISK EVENTS: {len(stats['recent_threats'])}"
+    for event in stats['recent_threats'][-5:]:
+        report += f"\n  • {event['datetime']} | {event['risk_level'].upper()} | {', '.join(event['threats'][:2])}"
+    report += '\n' + '=' * 62
+    if self._native_state.panic_mode_active:
+        report += '\n  🚨 PANIC MODE ACTIVE - Browser compromised state'
+    elif stats['lockdown']['active']:
+        report += '\n  🔴 LOCKDOWN ACTIVE - All requests blocked'
+    else:
+        report += '\n  ✅ No fingerprint leaks. All tracker attempts defended.'
+    report += '\n' + '=' * 62
+    return report
+
+
+
+class _Phase5CReportFixture:
+    def __init__(self, uptime):
+        self._native_state = _phase5_native.NativeSentinelState()
+        self.uptime = uptime
+        self.fingerprint_apis = {
+            "canvas": 0,
+            "webgl": 0,
+            "audio": 0,
+            "font": 0,
+            "battery": 0,
+            "geolocation": 0,
+            "media_devices": 0,
+            "webrtc": 0,
+        }
+
+    def get_statistics(self):
+        return self._native_state.statistics(
+            self.uptime, 4, self.fingerprint_apis
+        )
+
+    def compare(self):
+        domains = [
+            urlparse(url).netloc or "unknown"
+            for url in self._native_state.event_urls()
+        ]
+
+        expected = _phase5c_reference_report(self)
+
+        actual = self._native_state.threat_report(
+            self.uptime,
+            self.fingerprint_apis,
+            domains,
+        )
+
+        assert actual == expected, (
+            repr(expected), repr(actual)
+        )
+
+for _uptime in (
+    0.0, 1.0, 3.0, 9.0, 30.0, 60.0,
+    90.0, 123.45, 3600.0, 86400.0,
+    -1.0, -60.0,
+):
+    _fixture = _Phase5CReportFixture(_uptime)
+
+    _fixture.compare()
+
+    _state = _fixture._native_state
+
+    _state.tracker_hits = 25
+    _state.suspicious_hits = 7
+    _state.malware_hits = 2
+    _state.exploit_attempts = 3
+    _state.intrusion_attempts = 4
+    _state.http_blocks_attempts = 12
+    _state.fingerprint_attempts = 32
+
+    for _index, _key in enumerate(
+        _fixture.fingerprint_apis
+    ):
+        _fixture.fingerprint_apis[_key] = _index + 1
+
+    _fixtures = [
+        ("example.com", ["TRACKER"], "medium"),
+        ("example.com", ["FINGERPRINT:canvas"], "medium"),
+        ("example.org", ["MALWARE"], "critical"),
+        ("example.net", ["EXPLOIT"], "critical"),
+        ("test.example", ["INTRUSION:test"], "high"),
+        ("test.example", ["TOOL:test"], "critical"),
+        ("http.example", ["HTTP_AUTO_UPGRADE"], "medium"),
+        ("unicode-é.example", ["TRACKER"], "medium"),
+        ("日本語.example", ["TRACKER"], "medium"),
+        ("a" * 70 + ".example", ["TRACKER"], "medium"),
+        ("empty.example", [], "low"),
+    ]
+
+    for _index, (_domain, _threats, _risk) in enumerate(
+        _fixtures
+    ):
+        _state.observe_domain(_domain)
+
+        _state.record_event(
+            f"https://{_domain}/",
+            float(_index),
+            "2026-12-24 10:00:00",
+            _threats,
+            _risk,
+            None,
+        )
+
+        _fixture.compare()
+
+    for _index in range(15):
+        _domain = f"domain-{_index}.example"
+
+        _state.observe_domain(_domain)
+
+        _state.record_event(
+            f"https://{_domain}/",
+            float(_index + 20),
+            "2026-12-24 10:01:00",
+            ["TRACKER", "FINGERPRINT:canvas", "TEST"],
+            "high",
+            None,
+        )
+
+    _fixture.compare()
+
+    _state.lockdown_active = True
+    _fixture.compare()
+
+    _state.panic_mode_active = True
+    _fixture.compare()
+
+    assert _state.reset_panic_state(True)
+    _state.clear_events()
+    _fixture.compare()
+
+print("PASS: Phase 5C exact threat report parity")
+print("PASS: Unicode domain formatting")
+print("PASS: Top-ten domain ranking")
+print("PASS: Recent threat event ordering")
+print("PASS: Standby, lockdown and panic reports")

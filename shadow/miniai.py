@@ -422,78 +422,14 @@ class DarkelfMiniAISentinel:
         return self._native_state.statistics(time.time() - self.session_start, self.lockdown_threshold, self.fingerprint_apis)
 
     def get_threat_report(self):
-        stats = self.get_statistics()
-        uptime_min = stats["uptime_seconds"] / 60
-
-        if self._native_state.panic_mode_active:
-            lockdown_status = "🚨 PANIC"
-        elif stats["lockdown"]["active"]:
-            lockdown_status = "🔴 LOCKDOWN"
-        else:
-            lockdown_status = "🟢 STANDBY"
-        sorted_domains = self._native_state.domain_report(
-            [urlparse(url).netloc or "unknown" for url in self._native_state.event_urls()]
+        uptime = time.time() - self.session_start
+        domains = [
+            urlparse(url).netloc or "unknown"
+            for url in self._native_state.event_urls()
+        ]
+        return self._native_state.threat_report(
+            uptime, self.fingerprint_apis, domains
         )
-        report = f"""
-╔══════════════════════════════════════════════════════════╗
-║         DARKELF MiniAI - THREAT REPORT                   ║
-╚══════════════════════════════════════════════════════════╝
-Session Uptime:     {uptime_min:.1f} min
-Total Events:       {stats["total_events"]}
-Unique Domains:     {stats["unique_domains"]}
-Lockdown Status:    {lockdown_status}
-THREAT SUMMARY:
-├─ Trackers:        {stats["threats"]["trackers"]}
-├─ Suspicious:      {stats["threats"]["suspicious"]}
-├─ Malware:         {stats["threats"]["malware"]}
-├─ Exploits:        {stats["threats"]["exploits"]}
-├─ Intrusions:      {stats["threats"]["intrusions"]}
-├─ HTTP Blocks:     {stats["threats"].get("http_blocks", 0)}
-└─ Fingerprinting:  {stats["threats"]["fingerprinting"]}
-FINGERPRINTING DEFENSE STATUS:
-├─ Canvas:          {stats["fingerprinting_apis"]["canvas"]} attempts → NOISE
-├─ WebGL:           {stats["fingerprinting_apis"]["webgl"]} attempts → SPOOFED
-├─ Audio:           {stats["fingerprinting_apis"]["audio"]} attempts → ZEROED
-├─ Font:            {stats["fingerprinting_apis"]["font"]} attempts → HIDDEN
-├─ Battery:         {stats["fingerprinting_apis"]["battery"]} attempts → SPOOFED
-├─ Geolocation:     {stats["fingerprinting_apis"]["geolocation"]} attempts → BLOCKED
-├─ Media Devices:   {stats["fingerprinting_apis"]["media_devices"]} attempts → EMPTY
-└─ WebRTC:          {stats["fingerprinting_apis"]["webrtc"]} attempts → DISABLED
-TOP 10 THREAT DOMAINS:
-"""
-        for i, (dom, threats) in enumerate(sorted_domains[:10], 1):
-            tracker_icon = "🔴" if threats["trackers"] > 0 else "⚪"
-            fp_icon = "🟡" if threats["fingerprinting"] > 0 else "⚪"
-            malware_icon = "🚨" if threats["malware"] > 0 else "⚪"
-            intrusion_icon = "⛔" if threats["intrusions"] > 0 else "⚪"
-            http_icon = "🔒" if threats["http_blocks"] > 0 else "⚪"
-            risk_color = {
-                "critical": "🔴",
-                "high": "🟠",
-                "medium": "🟡",
-                "low": "⚪",
-            }.get(threats["risk_level"], "⚪")
-            report += (
-                f"\n{i:2d}. {risk_color} {dom[:45]:<45}\n"
-                f"    Track: {tracker_icon} {threats['trackers']:2d}"
-                f" | FP: {fp_icon} {threats['fingerprinting']:2d}"
-                f" | Mal: {malware_icon} {threats['malware']:2d}"
-                f" | Intru: {intrusion_icon} {threats['intrusions']:2d}"
-                f" | HTTP: {http_icon} {threats['http_blocks']:2d}"
-            )
-        report += f"\n\nRECENT HIGH-RISK EVENTS: {len(stats['recent_threats'])}"
-        for event in stats["recent_threats"][-5:]:
-            report += f"\n  • {event['datetime']} | {event['risk_level'].upper()} | {', '.join(event['threats'][:2])}"
-        report += "\n" + "=" * 62
-        if self._native_state.panic_mode_active:
-            report += "\n  🚨 PANIC MODE ACTIVE - Browser compromised state"
-        elif stats["lockdown"]["active"]:
-            report += "\n  🔴 LOCKDOWN ACTIVE - All requests blocked"
-        else:
-            report += "\n  ✅ No fingerprint leaks. All tracker attempts defended."
-
-        report += "\n" + "=" * 62
-        return report
 
     def is_locked_down(self):
         return self._native_state.lockdown_active

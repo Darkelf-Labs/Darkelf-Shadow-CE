@@ -604,6 +604,189 @@ impl NativeSentinelState {
         self.trusted_homepages.contains(&digest)
     }
 
+    /// Render the existing MiniAI threat report in Rust.
+    fn threat_report<'py>(
+        &self,
+        py: Python<'py>,
+        uptime: f64,
+        fingerprint_apis: &Bound<'py, pyo3::types::PyDict>,
+        domains: Vec<String>,
+    ) -> PyResult<String> {
+        use pyo3::types::PyDictMethods;
+        use std::fmt::Write;
+
+        let status = if self.panic_mode_active {
+            "🚨 PANIC"
+        } else if self.lockdown_active {
+            "🔴 LOCKDOWN"
+        } else {
+            "🟢 STANDBY"
+        };
+
+        let fingerprint = |key: &str| -> PyResult<u64> {
+            fingerprint_apis
+                .get_item(key)?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(key.to_owned()))?
+                .extract()
+        };
+
+        let rows = self.domain_report(py, domains)?;
+
+        let mut report = format!(
+            concat!(
+                "\n",
+                "╔══════════════════════════════════════════════════════════╗\n",
+                "║         DARKELF MiniAI - THREAT REPORT                   ║\n",
+                "╚══════════════════════════════════════════════════════════╝\n",
+                "Session Uptime:     {:.1} min\n",
+                "Total Events:       {}\n",
+                "Unique Domains:     {}\n",
+                "Lockdown Status:    {}\n",
+                "THREAT SUMMARY:\n",
+                "├─ Trackers:        {}\n",
+                "├─ Suspicious:      {}\n",
+                "├─ Malware:         {}\n",
+                "├─ Exploits:        {}\n",
+                "├─ Intrusions:      {}\n",
+                "├─ HTTP Blocks:     {}\n",
+                "└─ Fingerprinting:  {}\n",
+                "FINGERPRINTING DEFENSE STATUS:\n",
+                "├─ Canvas:          {} attempts → NOISE\n",
+                "├─ WebGL:           {} attempts → SPOOFED\n",
+                "├─ Audio:           {} attempts → ZEROED\n",
+                "├─ Font:            {} attempts → HIDDEN\n",
+                "├─ Battery:         {} attempts → SPOOFED\n",
+                "├─ Geolocation:     {} attempts → BLOCKED\n",
+                "├─ Media Devices:   {} attempts → EMPTY\n",
+                "└─ WebRTC:          {} attempts → DISABLED\n",
+                "TOP 10 THREAT DOMAINS:\n",
+            ),
+            uptime / 60.0,
+            self.event_count(),
+            self.unique_domain_count(),
+            status,
+            self.tracker_hits,
+            self.suspicious_hits,
+            self.malware_hits,
+            self.exploit_attempts,
+            self.intrusion_attempts,
+            self.http_blocks_attempts,
+            self.fingerprint_attempts,
+            fingerprint("canvas")?,
+            fingerprint("webgl")?,
+            fingerprint("audio")?,
+            fingerprint("font")?,
+            fingerprint("battery")?,
+            fingerprint("geolocation")?,
+            fingerprint("media_devices")?,
+            fingerprint("webrtc")?,
+        );
+
+        for (index, (domain, threats)) in rows.into_iter().take(10).enumerate() {
+            let count = |key: &str| -> PyResult<u64> {
+                threats
+                    .get_item(key)?
+                    .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(key.to_owned()))?
+                    .extract()
+            };
+
+            let trackers = count("trackers")?;
+            let fingerprints = count("fingerprinting")?;
+            let malware = count("malware")?;
+            let intrusions = count("intrusions")?;
+            let http = count("http_blocks")?;
+
+            let risk: String = threats
+                .get_item("risk_level")?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("risk_level"))?
+                .extract()?;
+
+            let color = match risk.as_str() {
+                "critical" => "🔴",
+                "high" => "🟠",
+                "medium" => "🟡",
+                _ => "⚪",
+            };
+
+            let short_domain: String = domain.chars().take(45).collect();
+
+            let icon = |value: u64, active: &'static str| {
+                if value > 0 { active } else { "⚪" }
+            };
+
+            write!(
+                report,
+                concat!(
+                    "\n{:2}. {} {:<45}\n",
+                    "    Track: {} {:2}",
+                    " | FP: {} {:2}",
+                    " | Mal: {} {:2}",
+                    " | Intru: {} {:2}",
+                    " | HTTP: {} {:2}",
+                ),
+                index + 1,
+                color,
+                short_domain,
+                icon(trackers, "🔴"),
+                trackers,
+                icon(fingerprints, "🟡"),
+                fingerprints,
+                icon(malware, "🚨"),
+                malware,
+                icon(intrusions, "⛔"),
+                intrusions,
+                icon(http, "🔒"),
+                http,
+            )
+            .expect("writing to String cannot fail");
+        }
+
+        let recent: Vec<&SecurityEvent> = self
+            .events
+            .iter()
+            .skip(self.events.len().saturating_sub(10))
+            .filter(|event| matches!(event.risk.as_str(), "high" | "critical"))
+            .collect();
+
+        write!(report, "\n\nRECENT HIGH-RISK EVENTS: {}", recent.len())
+            .expect("writing to String cannot fail");
+
+        for event in recent.iter().skip(recent.len().saturating_sub(5)) {
+            let indicators = event
+                .threats
+                .iter()
+                .take(2)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            write!(
+                report,
+                "\n  • {} | {} | {}",
+                event.datetime,
+                event.risk.to_uppercase(),
+                indicators,
+            )
+            .expect("writing to String cannot fail");
+        }
+
+        report.push('\n');
+        report.push_str(&"=".repeat(62));
+
+        if self.panic_mode_active {
+            report.push_str("\n  🚨 PANIC MODE ACTIVE - Browser compromised state");
+        } else if self.lockdown_active {
+            report.push_str("\n  🔴 LOCKDOWN ACTIVE - All requests blocked");
+        } else {
+            report.push_str("\n  ✅ No fingerprint leaks. All tracker attempts defended.");
+        }
+
+        report.push('\n');
+        report.push_str(&"=".repeat(62));
+
+        Ok(report)
+    }
+
     fn threat_score(&self) -> u64 {
         self.tracker_hits
             + self.suspicious_hits
