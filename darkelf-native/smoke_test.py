@@ -1368,3 +1368,193 @@ print("PASS: Unicode domain formatting")
 print("PASS: Top-ten domain ranking")
 print("PASS: Recent threat event ordering")
 print("PASS: Standby, lockdown and panic reports")
+
+
+# Phase 5D: native event coordination parity.
+from darkelf_native import NativeSentinelState as _Phase5DState
+
+_defaults = _Phase5DState()
+
+for _field in (
+    "tracker_hits",
+    "suspicious_hits",
+    "malware_hits",
+    "exploit_attempts",
+    "fingerprint_attempts",
+    "intrusion_attempts",
+    "http_blocks_attempts",
+):
+    assert getattr(_defaults, _field) == 0
+
+assert not _defaults.lockdown_active
+assert not _defaults.panic_mode_active
+assert _defaults.lockdown_triggered_at is None
+assert _defaults.panic_triggered_at is None
+
+print("PASS: Phase 5D native defaults")
+
+# HTTP event parity and FIFO capacity.
+
+_old = _Phase5DState()
+_new = _Phase5DState()
+
+_http_urls = [
+    "http://example.com/",
+    "http://example.org/path?q=http://example.net",
+    "https://example.com/",
+    "HTTP://example.com/",
+    "http://unicode-é.example/日本語",
+    "http://example.com/" + "a" * 100,
+    "",
+]
+
+for _i in range(525):
+    _url = _http_urls[_i % len(_http_urls)]
+    _timestamp = float(_i + 100)
+    _datetime = "2026-12-24 10:00:00"
+
+    _expected = _url.replace("http://", "https://", 1)
+
+    _old.http_blocks_attempts += 1
+
+    _old.record_event(
+        _url,
+        _timestamp,
+        _datetime,
+        ["HTTP_AUTO_UPGRADE"],
+        "medium",
+        _expected,
+    )
+
+    _actual = _new.record_http_upgrade(
+        _url,
+        _timestamp,
+        _datetime,
+    )
+
+    assert _actual == _expected
+    assert _new.http_blocks_attempts == _old.http_blocks_attempts
+    assert _new.event_snapshot() == _old.event_snapshot()
+
+assert _new.event_count() == 500
+
+print("PASS: HTTP event and counter parity")
+print("PASS: 500-event FIFO capacity")
+
+# Network event ordering and critical decisions.
+
+_old = _Phase5DState()
+_new = _Phase5DState()
+
+_event_cases = [
+    ([], "low"),
+    (["TRACKER"], "medium"),
+    (["FINGERPRINT:canvas"], "medium"),
+    (["ANOMALY:REQUEST_FLOOD"], "critical"),
+    (["INTRUSION:test"], "high"),
+    (["INTRUSION:test"], "critical"),
+    (["MALWARE"], "critical"),
+    (["EXPLOIT"], "critical"),
+    (["TOOL:test"], "critical"),
+    (["malware"], "critical"),
+]
+
+for _i in range(650):
+    _threats, _risk = _event_cases[_i % len(_event_cases)]
+    _timestamp = float(100 + _i)
+    _url = f"https://example.com/{_i}"
+    _datetime = "2026-12-24 10:00:00"
+
+    _old.record_event(
+        _url,
+        _timestamp,
+        _datetime,
+        _threats,
+        _risk,
+        None,
+    )
+
+    _eligible = _old.critical_event_eligible(
+        _risk,
+        _threats,
+    )
+
+    _engaged, _panic = (
+        _old.record_critical(_timestamp, 60, 4, 8)
+        if _eligible else (False, False)
+    )
+
+    _actual = _new.record_network_event(
+        _url,
+        _timestamp,
+        _datetime,
+        _threats,
+        _risk,
+        60,
+        4,
+        8,
+    )
+
+    assert _actual == (_eligible, _engaged, _panic)
+
+    if _panic:
+        assert (
+            _old.engage_panic(_timestamp + 0.01)
+            == _new.engage_panic(_timestamp + 0.01)
+        )
+
+    assert _old.event_snapshot() == _new.event_snapshot()
+    assert _old.lockdown_active == _new.lockdown_active
+    assert _old.panic_mode_active == _new.panic_mode_active
+    assert _old.lockdown_triggered_at == _new.lockdown_triggered_at
+    assert _old.panic_triggered_at == _new.panic_triggered_at
+
+    if _i % 31 == 0:
+        assert (
+            _old.reset_panic_state(True)
+            == _new.reset_panic_state(True)
+        )
+
+print("PASS: Network event ordering")
+print("PASS: Critical-event eligibility")
+print("PASS: Lockdown and panic decision parity")
+
+# Reset authorization parity.
+
+for _authorized in (False, True):
+    for _panic_active in (False, True):
+        _old = _Phase5DState()
+        _new = _Phase5DState()
+
+        for _state in (_old, _new):
+            _state.record_event(
+                "https://example.com/",
+                100.0,
+                "2026-12-24 10:00:00",
+                ["TRACKER"],
+                "medium",
+                None,
+            )
+
+            _state.lockdown_active = True
+            _state.lockdown_triggered_at = 100.0
+            _state.panic_mode_active = _panic_active
+
+        _expected = _old.reset_lockdown_state(_authorized)
+
+        if _expected:
+            _old.clear_events()
+
+        _actual = _new.reset_lockdown_and_events(
+            _authorized
+        )
+
+        assert _actual == _expected
+        assert _new.event_snapshot() == _old.event_snapshot()
+        assert _new.lockdown_active == _old.lockdown_active
+        assert _new.panic_mode_active == _old.panic_mode_active
+        assert _new.lockdown_triggered_at == _old.lockdown_triggered_at
+
+print("PASS: Authorized reset parity")
+print("PASS: Unauthorized reset preserves state")
+print("PASS: Phase 5D native event coordination")

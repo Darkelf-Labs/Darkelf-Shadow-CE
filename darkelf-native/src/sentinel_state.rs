@@ -787,6 +787,68 @@ impl NativeSentinelState {
         Ok(report)
     }
 
+    /// Record an HTTP upgrade using existing replacement semantics.
+    fn record_http_upgrade(&mut self, url: &str, timestamp: f64, datetime: String) -> String {
+        let upgraded = url.replacen("http://", "https://", 1);
+
+        self.http_blocks_attempts += 1;
+
+        self.record_event(
+            url.to_owned(),
+            timestamp,
+            datetime,
+            vec!["HTTP_AUTO_UPGRADE".into()],
+            "medium".into(),
+            Some(upgraded.clone()),
+        );
+
+        upgraded
+    }
+
+    /// Record events before evaluating critical security decisions.
+    #[allow(clippy::too_many_arguments)]
+    fn record_network_event(
+        &mut self,
+        url: String,
+        timestamp: f64,
+        datetime: String,
+        threats: Vec<String>,
+        risk: String,
+        window: f64,
+        lockdown: usize,
+        panic: usize,
+    ) -> (bool, bool, bool) {
+        self.record_event(
+            url,
+            timestamp,
+            datetime,
+            threats.clone(),
+            risk.clone(),
+            None,
+        );
+
+        let eligible = self.critical_event_eligible(&risk, threats);
+
+        if !eligible {
+            return (false, false, false);
+        }
+
+        let (engaged, panic_required) = self.record_critical(timestamp, window, lockdown, panic);
+
+        (true, engaged, panic_required)
+    }
+
+    /// Clear event history only after authorized lockdown reset.
+    fn reset_lockdown_and_events(&mut self, authorized: bool) -> bool {
+        if !self.reset_lockdown_state(authorized) {
+            return false;
+        }
+
+        self.clear_events();
+
+        true
+    }
+
     fn threat_score(&self) -> u64 {
         self.tracker_hits
             + self.suspicious_hits

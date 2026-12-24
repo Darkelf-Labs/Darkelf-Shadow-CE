@@ -116,26 +116,15 @@ class DarkelfMiniAISentinel:
     def __init__(self):
         self._native_state = NativeSentinelState()
         self.enabled = True
-        self._native_state.tracker_hits = 0
-        self._native_state.suspicious_hits = 0
-        self._native_state.malware_hits = 0
-        self._native_state.exploit_attempts = 0
-        self._native_state.fingerprint_attempts = 0
-        self._native_state.intrusion_attempts = 0
-        self._native_state.http_blocks_attempts = 0
         self.session_start = time.time()
         self.redirects = []
         # Aggressive lockdown!
-        self._native_state.lockdown_active = False
         self.lockdown_threshold = 4  # 4 critical event triggers lockdown
-        self._native_state.lockdown_triggered_at = None
         self._anomaly_windows = NativeAnomalyWindows()
         self.ui = None
 
         # --- Panic Mode ---
-        self._native_state.panic_mode_active = False
         self.panic_threshold = 8  # number of critical events within window
-        self._native_state.panic_triggered_at = None
 
         # --- Enhancements to reduce false positives ---
         # Only treat these as "tools" when they appear as separate tokens in path/query/fragment
@@ -354,24 +343,18 @@ class DarkelfMiniAISentinel:
         event["threats"].extend(threats)
         event["risk_level"] = risk
 
-        self._native_state.record_event(
+        eligible, engaged, panic = self._native_state.record_network_event(
             event["url"],
             event["timestamp"],
             event["datetime"],
             event["threats"],
             event["risk_level"],
-            event.get("upgrade_to"),
+            self.CRITICAL_WINDOW_SECONDS,
+            self.lockdown_threshold,
+            self.panic_threshold,
         )
 
-        # -------------------------
-        # 5) Lockdown trigger
-        # -------------------------
-        if self._native_state.critical_event_eligible(
-            event["risk_level"], event["threats"]
-        ):
-            engaged, panic = self._native_state.record_critical(
-                now, self.CRITICAL_WINDOW_SECONDS, self.lockdown_threshold, self.panic_threshold
-            )
+        if eligible:
             print("\n🔴 [MiniAI] CRITICAL threat detected!")
             print("Threats:", event.get("threats"))
             if engaged:
@@ -382,29 +365,11 @@ class DarkelfMiniAISentinel:
             print("🛑 Event:", event)
 
     def on_http_blocked(self, url):
-
-        https_url = url.replace("http://", "https://", 1)
-
-        self._native_state.http_blocks_attempts += 1
-
-        event = {
-            "url": url,
-            "timestamp": time.time(),
-            "datetime": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "threats": ["HTTP_AUTO_UPGRADE"],
-            "risk_level": "medium",
-            "upgrade_to": https_url,
-        }
-
-        self._native_state.record_event(
-            event["url"],
-            event["timestamp"],
-            event["datetime"],
-            event["threats"],
-            event["risk_level"],
-            event.get("upgrade_to"),
+        https_url = self._native_state.record_http_upgrade(
+            url,
+            time.time(),
+            time.strftime("%Y-%m-%d %H:%M:%S"),
         )
-
         print(f"[MiniAI] 🔒 HTTP upgraded: {url[:60]} → {https_url[:60]}")
 
     # Expanded statistics/report as passive mode
@@ -438,10 +403,9 @@ class DarkelfMiniAISentinel:
         return self._native_state.request_block_mode()
 
     def reset_lockdown(self, admin_override=False):
-        if not self._native_state.reset_lockdown_state(bool(admin_override)):
+        if not self._native_state.reset_lockdown_and_events(bool(admin_override)):
             print("[MiniAI] Lockdown reset requires admin_override=True")
             return False
-        self._native_state.clear_events()
         print("[MiniAI] 🟢 Lockdown reset - System restored")
         return True
 
