@@ -133,9 +133,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          git fetch --depth=1 origin refs/tags/v7.5.10:refs/tags/v7.5.10
-          test "$(git rev-parse 'refs/tags/v7.5.10^{commit}')" = "$GITHUB_SHA"
-          git diff --exit-code refs/tags/v7.5.10 "$GITHUB_SHA" -- .
+          git fetch --depth=1 origin refs/tags/v7.5.11:refs/tags/v7.5.11
+          test "$(git rev-parse 'refs/tags/v7.5.11^{commit}')" = "$GITHUB_SHA"
+          git diff --exit-code refs/tags/v7.5.11 "$GITHUB_SHA" -- .
 
       - name: Install validation tools
         run: |
@@ -145,7 +145,7 @@ jobs:
       - name: Validate package versions
         env:
           EVENT_NAME: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.10' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.11' }}
         run: |
           python - <<'PY'
           import os
@@ -357,7 +357,7 @@ jobs:
           print("Native module:", darkelf_native.__file__)
           PY
 
-          for test in smoke_test.py compatibility_smoke.py precedence_smoke.py \
+          for test in smoke_test.py interceptor_evaluation_order_smoke.py pq_lifecycle_parity_smoke.py compatibility_smoke.py precedence_smoke.py \
             removeparam_smoke.py redirect_smoke.py procedural_smoke.py \
             scriptlet_isolation_smoke.py; do
             python "$GITHUB_WORKSPACE/darkelf-native/$test"
@@ -510,7 +510,7 @@ jobs:
 
       - name: Validate native artifacts and release versions
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.10' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.11' }}
         run: |
           python3 - <<'CHECK'
           import os
@@ -615,7 +615,7 @@ jobs:
       - name: Verify provenance before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.10' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.11' }}
         run: |
           set -euo pipefail
 
@@ -638,7 +638,7 @@ jobs:
       - name: Publish signed artifacts to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.10' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'v7.5.11' }}
         run: |
           set -euo pipefail
 
@@ -676,8 +676,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          gh release download v7.5.10 \
-            --pattern 'darkelf_shadow-7.5.10-py3-none-any.whl' \
+          gh release download v7.5.11 \
+            --pattern 'darkelf_shadow-7.5.11-py3-none-any.whl' \
             --dir dist
 
       - name: Validate release wheel
@@ -715,14 +715,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          SOURCE_REF=refs/tags/v7.5.10
+          SOURCE_REF=refs/tags/v7.5.11
           SOURCE_SHA="$GITHUB_SHA"
           if [[ "${{ inputs.recover_run_id != '' }}" == true ]]; then
             SOURCE_REF="$GITHUB_REF"
             SOURCE_SHA="$GITHUB_SHA"
           fi
-          gh release download v7.5.10 --repo "$GITHUB_REPOSITORY" --pattern 'darkelf_native-6.0.3-*.whl' --dir dist
-          gh release download v7.5.10 --repo "$GITHUB_REPOSITORY" --pattern native-provenance.sigstore.json --dir provenance
+          gh release download v7.5.11 --repo "$GITHUB_REPOSITORY" --pattern 'darkelf_native-6.0.4-*.whl' --dir dist
+          gh release download v7.5.11 --repo "$GITHUB_REPOSITORY" --pattern native-provenance.sigstore.json --dir provenance
           test "$(find dist -name '*.whl' | wc -l)" -eq 4
           for wheel in dist/*.whl; do
             gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" --source-ref "$SOURCE_REF" --source-digest "$SOURCE_SHA" --bundle provenance/native-provenance.sigstore.json

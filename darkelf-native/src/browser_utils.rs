@@ -36,3 +36,78 @@ pub fn download_filename_parts(suggested: &str) -> (String, String) {
         ext[..ext.len().min(12)].to_owned(),
     )
 }
+
+/// Map Python-provided platform information to navigator.platform.
+#[pyo3::pyfunction]
+pub fn navigator_platform_value(system: &str, machine: &str, fallback: &str) -> String {
+    match system {
+        "Darwin" => "MacIntel".to_owned(),
+        "Windows" => "Win32".to_owned(),
+        "Linux" => {
+            if machine.contains("aarch64") || machine.contains("arm") {
+                "Linux aarch64".to_owned()
+            } else if machine.contains("x86_64") || machine.contains("amd64") {
+                "Linux x86_64".to_owned()
+            } else {
+                "Linux".to_owned()
+            }
+        }
+        _ => fallback.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod navigator_platform_tests {
+    use super::navigator_platform_value;
+
+    #[test]
+    fn desktop_platform_mapping() {
+        assert_eq!(
+            navigator_platform_value("Darwin", "arm64", "darwin"),
+            "MacIntel"
+        );
+        assert_eq!(
+            navigator_platform_value("Windows", "amd64", "win32"),
+            "Win32"
+        );
+    }
+
+    #[test]
+    fn linux_architecture_mapping() {
+        for machine in ["aarch64", "arm64", "armv7l"] {
+            assert_eq!(
+                navigator_platform_value("Linux", machine, "linux"),
+                "Linux aarch64"
+            );
+        }
+
+        for machine in ["x86_64", "amd64"] {
+            assert_eq!(
+                navigator_platform_value("Linux", machine, "linux"),
+                "Linux x86_64"
+            );
+        }
+
+        assert_eq!(
+            navigator_platform_value("Linux", "riscv64", "linux"),
+            "Linux"
+        );
+    }
+
+    #[test]
+    fn preserves_original_matching_priority() {
+        assert_eq!(
+            navigator_platform_value("Linux", "arm-amd64", "linux"),
+            "Linux aarch64"
+        );
+
+        assert_eq!(navigator_platform_value("Linux", "AMD64", "linux"), "Linux");
+    }
+
+    #[test]
+    fn preserves_unknown_platform_fallback() {
+        for fallback in ["freebsd", "openbsd", "", "custom-platform"] {
+            assert_eq!(navigator_platform_value("Unknown", "", fallback), fallback);
+        }
+    }
+}

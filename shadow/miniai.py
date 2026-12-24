@@ -4,9 +4,7 @@
 # shadow/miniai.py
 
 import time
-from collections import deque
-from hashlib import sha256
-from urllib.parse import urlparse, unquote, unquote_to_bytes
+from urllib.parse import urlparse, unquote
 
 from darkelf_native import (
     NativeSentinelState,
@@ -15,7 +13,6 @@ from darkelf_native import (
     sentinel_high_risk_tld,
     sentinel_token_present,
     sentinel_passive_hits,
-    sentinel_intrusion_hits,
 )
 
 
@@ -118,28 +115,16 @@ class DarkelfMiniAISentinel:
 
     def __init__(self):
         self._native_state = NativeSentinelState()
-        self._trusted_homepages = deque(maxlen=64)
         self.enabled = True
-        self._native_state.tracker_hits = 0
-        self._native_state.suspicious_hits = 0
-        self._native_state.malware_hits = 0
-        self._native_state.exploit_attempts = 0
-        self._native_state.fingerprint_attempts = 0
-        self._native_state.intrusion_attempts = 0
-        self._native_state.http_blocks_attempts = 0
         self.session_start = time.time()
         self.redirects = []
         # Aggressive lockdown!
-        self._native_state.lockdown_active = False
         self.lockdown_threshold = 4  # 4 critical event triggers lockdown
-        self._native_state.lockdown_triggered_at = None
         self._anomaly_windows = NativeAnomalyWindows()
         self.ui = None
 
         # --- Panic Mode ---
-        self._native_state.panic_mode_active = False
         self.panic_threshold = 8  # number of critical events within window
-        self._native_state.panic_triggered_at = None
 
         # --- Enhancements to reduce false positives ---
         # Only treat these as "tools" when they appear as separate tokens in path/query/fragment
@@ -314,11 +299,14 @@ class DarkelfMiniAISentinel:
         # Apply most string patterns to query+path+fragment, not full URL (domain can contain misleading substrings).
         focus = f"{path}?{query}#{fragment}"
 
-        matches, tools, regex_hits = sentinel_intrusion_hits(
-            focus, f"{path}&{query}#{fragment}", list(self.intrusion_patterns.items()), self.hacker_tools
-        )
-        threats, risk = self._native_state.classify_intrusion(
-            matches, tools, regex_hits, domain, self.high_risk_domains, sorted(self.high_risk_tlds)
+        threats, risk = self._native_state.evaluate_intrusion(
+            focus,
+            f"{path}&{query}#{fragment}",
+            domain,
+            list(self.intrusion_patterns.items()),
+            self.hacker_tools,
+            self.high_risk_domains,
+            sorted(self.high_risk_tlds),
         )
         event["threats"].extend(threats)
         event["risk_level"] = risk
@@ -340,37 +328,33 @@ class DarkelfMiniAISentinel:
             self.fingerprint_apis[k] += 1
 
         last1s = self._anomaly_windows.request_count(now)
-        trusted_domain = any(self._domain_matches(domain, d) for d in self.trusted_cdn_domains)
-        is_static_asset = any(path.endswith(ext) for ext in self.static_extensions)
+        exempt = self._native_state.anomaly_exempt(
+            domain,
+            path,
+            sorted(self.trusted_cdn_domains),
+            list(self.static_extensions),
+        )
         threats, risk = self._native_state.classify_anomaly(
             (last1s, len(self.redirects)),
             (self.anomaly_threshold, self.flood_threshold),
-            trusted_domain or is_static_asset,
+            exempt,
             event["risk_level"],
         )
         event["threats"].extend(threats)
         event["risk_level"] = risk
 
-        self._native_state.record_event(
+        eligible, engaged, panic = self._native_state.record_network_event(
             event["url"],
             event["timestamp"],
             event["datetime"],
             event["threats"],
             event["risk_level"],
-            event.get("upgrade_to"),
+            self.CRITICAL_WINDOW_SECONDS,
+            self.lockdown_threshold,
+            self.panic_threshold,
         )
 
-        # -------------------------
-        # 5) Lockdown trigger
-        # -------------------------
-        real_attack = any(
-            kw in t.upper() for t in event.get("threats", []) for kw in ("INTRUSION", "MALWARE", "EXPLOIT", "TOOL")
-        )
-
-        if event.get("risk_level") == "critical" and real_attack:
-            engaged, panic = self._native_state.record_critical(
-                now, self.CRITICAL_WINDOW_SECONDS, self.lockdown_threshold, self.panic_threshold
-            )
+        if eligible:
             print("\n🔴 [MiniAI] CRITICAL threat detected!")
             print("Threats:", event.get("threats"))
             if engaged:
@@ -381,42 +365,19 @@ class DarkelfMiniAISentinel:
             print("🛑 Event:", event)
 
     def on_http_blocked(self, url):
-
-        https_url = url.replace("http://", "https://", 1)
-
-        self._native_state.http_blocks_attempts += 1
-
-        event = {
-            "url": url,
-            "timestamp": time.time(),
-            "datetime": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "threats": ["HTTP_AUTO_UPGRADE"],
-            "risk_level": "medium",
-            "upgrade_to": https_url,
-        }
-
-        self._native_state.record_event(
-            event["url"],
-            event["timestamp"],
-            event["datetime"],
-            event["threats"],
-            event["risk_level"],
-            event.get("upgrade_to"),
+        https_url = self._native_state.record_http_upgrade(
+            url,
+            time.time(),
+            time.strftime("%Y-%m-%d %H:%M:%S"),
         )
-
         print(f"[MiniAI] 🔒 HTTP upgraded: {url[:60]} → {https_url[:60]}")
 
     # Expanded statistics/report as passive mode
     def register_homepage(self, html):
-        digest = sha256(html.encode("utf-8")).digest()
-        if digest not in self._trusted_homepages:
-            self._trusted_homepages.append(digest)
+        self._native_state.register_homepage(html)
 
     def is_trusted_homepage(self, encoded_url):
-        header, separator, payload = encoded_url.partition(b",")
-        if not separator or header.lower() != b"data:text/html;charset=utf-8":
-            return False
-        return sha256(unquote_to_bytes(payload)).digest() in self._trusted_homepages
+        return self._native_state.is_trusted_homepage(encoded_url)
 
     def security_countdown(self):
         return self._native_state.security_remaining_seconds(time.time())
@@ -426,78 +387,14 @@ class DarkelfMiniAISentinel:
         return self._native_state.statistics(time.time() - self.session_start, self.lockdown_threshold, self.fingerprint_apis)
 
     def get_threat_report(self):
-        stats = self.get_statistics()
-        uptime_min = stats["uptime_seconds"] / 60
-
-        if self._native_state.panic_mode_active:
-            lockdown_status = "🚨 PANIC"
-        elif stats["lockdown"]["active"]:
-            lockdown_status = "🔴 LOCKDOWN"
-        else:
-            lockdown_status = "🟢 STANDBY"
-        sorted_domains = self._native_state.domain_report(
-            [urlparse(url).netloc or "unknown" for url in self._native_state.event_urls()]
+        uptime = time.time() - self.session_start
+        domains = [
+            urlparse(url).netloc or "unknown"
+            for url in self._native_state.event_urls()
+        ]
+        return self._native_state.threat_report(
+            uptime, self.fingerprint_apis, domains
         )
-        report = f"""
-╔══════════════════════════════════════════════════════════╗
-║         DARKELF MiniAI - THREAT REPORT                   ║
-╚══════════════════════════════════════════════════════════╝
-Session Uptime:     {uptime_min:.1f} min
-Total Events:       {stats["total_events"]}
-Unique Domains:     {stats["unique_domains"]}
-Lockdown Status:    {lockdown_status}
-THREAT SUMMARY:
-├─ Trackers:        {stats["threats"]["trackers"]}
-├─ Suspicious:      {stats["threats"]["suspicious"]}
-├─ Malware:         {stats["threats"]["malware"]}
-├─ Exploits:        {stats["threats"]["exploits"]}
-├─ Intrusions:      {stats["threats"]["intrusions"]}
-├─ HTTP Blocks:     {stats["threats"].get("http_blocks", 0)}
-└─ Fingerprinting:  {stats["threats"]["fingerprinting"]}
-FINGERPRINTING DEFENSE STATUS:
-├─ Canvas:          {stats["fingerprinting_apis"]["canvas"]} attempts → NOISE
-├─ WebGL:           {stats["fingerprinting_apis"]["webgl"]} attempts → SPOOFED
-├─ Audio:           {stats["fingerprinting_apis"]["audio"]} attempts → ZEROED
-├─ Font:            {stats["fingerprinting_apis"]["font"]} attempts → HIDDEN
-├─ Battery:         {stats["fingerprinting_apis"]["battery"]} attempts → SPOOFED
-├─ Geolocation:     {stats["fingerprinting_apis"]["geolocation"]} attempts → BLOCKED
-├─ Media Devices:   {stats["fingerprinting_apis"]["media_devices"]} attempts → EMPTY
-└─ WebRTC:          {stats["fingerprinting_apis"]["webrtc"]} attempts → DISABLED
-TOP 10 THREAT DOMAINS:
-"""
-        for i, (dom, threats) in enumerate(sorted_domains[:10], 1):
-            tracker_icon = "🔴" if threats["trackers"] > 0 else "⚪"
-            fp_icon = "🟡" if threats["fingerprinting"] > 0 else "⚪"
-            malware_icon = "🚨" if threats["malware"] > 0 else "⚪"
-            intrusion_icon = "⛔" if threats["intrusions"] > 0 else "⚪"
-            http_icon = "🔒" if threats["http_blocks"] > 0 else "⚪"
-            risk_color = {
-                "critical": "🔴",
-                "high": "🟠",
-                "medium": "🟡",
-                "low": "⚪",
-            }.get(threats["risk_level"], "⚪")
-            report += (
-                f"\n{i:2d}. {risk_color} {dom[:45]:<45}\n"
-                f"    Track: {tracker_icon} {threats['trackers']:2d}"
-                f" | FP: {fp_icon} {threats['fingerprinting']:2d}"
-                f" | Mal: {malware_icon} {threats['malware']:2d}"
-                f" | Intru: {intrusion_icon} {threats['intrusions']:2d}"
-                f" | HTTP: {http_icon} {threats['http_blocks']:2d}"
-            )
-        report += f"\n\nRECENT HIGH-RISK EVENTS: {len(stats['recent_threats'])}"
-        for event in stats["recent_threats"][-5:]:
-            report += f"\n  • {event['datetime']} | {event['risk_level'].upper()} | {', '.join(event['threats'][:2])}"
-        report += "\n" + "=" * 62
-        if self._native_state.panic_mode_active:
-            report += "\n  🚨 PANIC MODE ACTIVE - Browser compromised state"
-        elif stats["lockdown"]["active"]:
-            report += "\n  🔴 LOCKDOWN ACTIVE - All requests blocked"
-        else:
-            report += "\n  ✅ No fingerprint leaks. All tracker attempts defended."
-
-        report += "\n" + "=" * 62
-        return report
 
     def is_locked_down(self):
         return self._native_state.lockdown_active
@@ -506,10 +403,9 @@ TOP 10 THREAT DOMAINS:
         return self._native_state.request_block_mode()
 
     def reset_lockdown(self, admin_override=False):
-        if not self._native_state.reset_lockdown_state(bool(admin_override)):
+        if not self._native_state.reset_lockdown_and_events(bool(admin_override)):
             print("[MiniAI] Lockdown reset requires admin_override=True")
             return False
-        self._native_state.clear_events()
         print("[MiniAI] 🟢 Lockdown reset - System restored")
         return True
 

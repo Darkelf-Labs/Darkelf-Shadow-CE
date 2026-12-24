@@ -33,3 +33,9 @@ Qt and Chromium dependencies.
 
 Vulnerabilities should be reported according to
 SECURITY.md.
+
+## Native policy integration
+
+Native privacy and security policies must preserve expected
+behavior, validate interface inputs and retain regression
+coverage across Python and Rust integration boundaries.

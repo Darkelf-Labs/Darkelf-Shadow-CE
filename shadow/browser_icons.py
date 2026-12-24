@@ -3,6 +3,7 @@
 
 import sys
 import platform as _platform
+from darkelf_native import navigator_platform_value
 from PySide6.QtSvg import QSvgRenderer  # noqa: F401
 
 from PySide6.QtGui import QIcon
@@ -85,21 +86,7 @@ def make_nuke_icon(hex_color: str, size: int) -> QIcon:
 def detect_nav_platform():
     system = _platform.system()
     machine = _platform.machine().lower()
-
-    if system == "Darwin":
-        return "MacIntel"
-
-    if system == "Windows":
-        return "Win32"
-
-    if system == "Linux":
-        if "aarch64" in machine or "arm" in machine:
-            return "Linux aarch64"
-        if "x86_64" in machine or "amd64" in machine:
-            return "Linux x86_64"
-        return "Linux"
-
-    return sys.platform
+    return navigator_platform_value(system, machine, sys.platform)
 
 
 def branded_pixmap(filename, color, size):

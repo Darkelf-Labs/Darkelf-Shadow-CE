@@ -52,3 +52,13 @@ require additional verification.
 This assurance case does not constitute an
 independent security certification or guarantee
 that the software contains no vulnerabilities.
+
+## Release 7.5.11 validation
+
+Native 6.0.4 expands security policy coordination in Rust.
+Regression coverage includes behavioral parity, request
+evaluation order and PQ lifecycle verification.
+
+Local macOS DMG signing, notarization and integrity checks
+passed. These checks do not constitute independent security
+certification or establish absence of vulnerabilities.

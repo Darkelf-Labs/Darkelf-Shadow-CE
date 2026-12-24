@@ -15,6 +15,8 @@ from darkelf_native import (
     RemoveParamEngine,
     core_subscription_urls,
     filter_site_key,
+    filter_request_eligible,
+    filter_optional_engine_enabled,
     load_merged_cache,
     subscription_cache_name,
     subscription_cache_needs_refresh,
@@ -137,12 +139,12 @@ class NativeFilterRuntime:
         refresh_count = subscription_refresh_count(EASYLIST_CACHE_DIR, urls)
         stage(52, (f"Refreshing {refresh_count} filter lists..." if refresh_count else "Reading cached filter lists..."))
         texts = self.fetch_lists(urls)
-        if os.environ.get("DARKELF_REMOVEPARAM") == "1":
+        if filter_optional_engine_enabled(os.environ.get("DARKELF_REMOVEPARAM")):
             self._removeparam = RemoveParamEngine(texts)
             print(f"[Darkelf] Experimental removeparam: {len(self._removeparam)} rules")
         else:
             self._removeparam = None
-        self._redirect = RedirectEngine(texts) if os.environ.get("DARKELF_REDIRECT") == "1" else None
+        self._redirect = RedirectEngine(texts) if filter_optional_engine_enabled(os.environ.get("DARKELF_REDIRECT")) else None
         if self._redirect is not None:
             print(f"[Darkelf] Experimental redirect: {len(self._redirect)} rules")
         fetched = time.perf_counter()
@@ -205,10 +207,7 @@ class NativeFilterRuntime:
         # BASIC SAFETY
         # --------------------------------------------------
 
-        if not req_host or not req_type:
-            return False
-
-        if req_type == "document":
+        if not filter_request_eligible(req_host, req_type):
             return False
 
         # --------------------------------------------------

@@ -2,7 +2,48 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 
 use pyo3::prelude::*;
+use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
+
+const TRUSTED_HOMEPAGE_CAPACITY: usize = 64;
+
+/// Decode one hexadecimal digit without interpreting UTF-8.
+fn homepage_hex_digit(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Match urllib.parse.unquote_to_bytes semantics:
+/// decode valid escapes once, preserve malformed escapes and plus signs.
+fn homepage_payload_digest(payload: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    let mut i = 0;
+    let mut start = 0;
+
+    while i < payload.len() {
+        if payload[i] == b'%'
+            && i + 2 < payload.len()
+            && let (Some(high), Some(low)) = (
+                homepage_hex_digit(payload[i + 1]),
+                homepage_hex_digit(payload[i + 2]),
+            )
+        {
+            hasher.update(&payload[start..i]);
+            hasher.update([(high << 4) | low]);
+            i += 3;
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+
+    hasher.update(&payload[start..]);
+    hasher.finalize().into()
+}
 
 const LOCKDOWN_SECONDS: f64 = 120.0;
 const PANIC_SECONDS: f64 = 300.0;
@@ -58,6 +99,7 @@ pub struct NativeSentinelState {
     lockdown_triggered_at: Option<f64>,
     #[pyo3(get, set)]
     panic_triggered_at: Option<f64>,
+    trusted_homepages: VecDeque<[u8; 32]>,
     critical_events: VecDeque<f64>,
     events: VecDeque<SecurityEvent>,
     domains: std::collections::HashMap<String, u64>,
@@ -476,6 +518,335 @@ impl NativeSentinelState {
             }
         }
         (threats, risk)
+    }
+
+    /// Evaluate ordered intrusion indicators and update native counters.
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate_intrusion(
+        &mut self,
+        focus: &str,
+        tool_focus: &str,
+        domain: &str,
+        patterns: Vec<(String, Vec<String>)>,
+        tools: Vec<String>,
+        bad_domains: Vec<String>,
+        tlds: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let (matches, tools, regex_hits) =
+            crate::miniai::sentinel_intrusion_hits(focus, tool_focus, patterns, tools);
+
+        self.classify_intrusion(
+            matches,
+            tools,
+            regex_hits.into_iter().map(str::to_owned).collect(),
+            domain,
+            bad_domains,
+            tlds,
+        )
+    }
+
+    /// Apply the existing critical-event eligibility rule.
+    fn critical_event_eligible(&self, risk: &str, threats: Vec<String>) -> bool {
+        risk == "critical"
+            && threats.iter().any(|threat| {
+                let upper = threat.to_uppercase();
+                ["INTRUSION", "MALWARE", "EXPLOIT", "TOOL"]
+                    .iter()
+                    .any(|keyword| upper.contains(keyword))
+            })
+    }
+
+    /// Preserve trusted CDN and static asset anomaly exemptions.
+    fn anomaly_exempt(
+        &self,
+        domain: &str,
+        path: &str,
+        trusted_domains: Vec<String>,
+        static_extensions: Vec<String>,
+    ) -> bool {
+        trusted_domains
+            .iter()
+            .any(|candidate| crate::miniai::sentinel_domain_matches(domain, candidate))
+            || static_extensions.iter().any(|ext| path.ends_with(ext))
+    }
+
+    /// Register an exact UTF-8 homepage digest.
+    /// Duplicate registrations do not refresh FIFO position.
+    fn register_homepage(&mut self, html: &str) {
+        let digest: [u8; 32] = Sha256::digest(html.as_bytes()).into();
+
+        if self.trusted_homepages.contains(&digest) {
+            return;
+        }
+
+        if self.trusted_homepages.len() >= TRUSTED_HOMEPAGE_CAPACITY {
+            self.trusted_homepages.pop_front();
+        }
+
+        self.trusted_homepages.push_back(digest);
+    }
+
+    /// Authenticate only the existing exact data URL format.
+    fn is_trusted_homepage(&self, encoded_url: &[u8]) -> bool {
+        let Some(separator) = encoded_url.iter().position(|&value| value == b',') else {
+            return false;
+        };
+
+        let header = &encoded_url[..separator];
+
+        if !header.eq_ignore_ascii_case(b"data:text/html;charset=utf-8") {
+            return false;
+        }
+
+        let payload = &encoded_url[separator + 1..];
+        let digest = homepage_payload_digest(payload);
+
+        self.trusted_homepages.contains(&digest)
+    }
+
+    /// Render the existing MiniAI threat report in Rust.
+    fn threat_report<'py>(
+        &self,
+        py: Python<'py>,
+        uptime: f64,
+        fingerprint_apis: &Bound<'py, pyo3::types::PyDict>,
+        domains: Vec<String>,
+    ) -> PyResult<String> {
+        use pyo3::types::PyDictMethods;
+        use std::fmt::Write;
+
+        let status = if self.panic_mode_active {
+            "🚨 PANIC"
+        } else if self.lockdown_active {
+            "🔴 LOCKDOWN"
+        } else {
+            "🟢 STANDBY"
+        };
+
+        let fingerprint = |key: &str| -> PyResult<u64> {
+            fingerprint_apis
+                .get_item(key)?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(key.to_owned()))?
+                .extract()
+        };
+
+        let rows = self.domain_report(py, domains)?;
+
+        let mut report = format!(
+            concat!(
+                "\n",
+                "╔══════════════════════════════════════════════════════════╗\n",
+                "║         DARKELF MiniAI - THREAT REPORT                   ║\n",
+                "╚══════════════════════════════════════════════════════════╝\n",
+                "Session Uptime:     {:.1} min\n",
+                "Total Events:       {}\n",
+                "Unique Domains:     {}\n",
+                "Lockdown Status:    {}\n",
+                "THREAT SUMMARY:\n",
+                "├─ Trackers:        {}\n",
+                "├─ Suspicious:      {}\n",
+                "├─ Malware:         {}\n",
+                "├─ Exploits:        {}\n",
+                "├─ Intrusions:      {}\n",
+                "├─ HTTP Blocks:     {}\n",
+                "└─ Fingerprinting:  {}\n",
+                "FINGERPRINTING DEFENSE STATUS:\n",
+                "├─ Canvas:          {} attempts → NOISE\n",
+                "├─ WebGL:           {} attempts → SPOOFED\n",
+                "├─ Audio:           {} attempts → ZEROED\n",
+                "├─ Font:            {} attempts → HIDDEN\n",
+                "├─ Battery:         {} attempts → SPOOFED\n",
+                "├─ Geolocation:     {} attempts → BLOCKED\n",
+                "├─ Media Devices:   {} attempts → EMPTY\n",
+                "└─ WebRTC:          {} attempts → DISABLED\n",
+                "TOP 10 THREAT DOMAINS:\n",
+            ),
+            uptime / 60.0,
+            self.event_count(),
+            self.unique_domain_count(),
+            status,
+            self.tracker_hits,
+            self.suspicious_hits,
+            self.malware_hits,
+            self.exploit_attempts,
+            self.intrusion_attempts,
+            self.http_blocks_attempts,
+            self.fingerprint_attempts,
+            fingerprint("canvas")?,
+            fingerprint("webgl")?,
+            fingerprint("audio")?,
+            fingerprint("font")?,
+            fingerprint("battery")?,
+            fingerprint("geolocation")?,
+            fingerprint("media_devices")?,
+            fingerprint("webrtc")?,
+        );
+
+        for (index, (domain, threats)) in rows.into_iter().take(10).enumerate() {
+            let count = |key: &str| -> PyResult<u64> {
+                threats
+                    .get_item(key)?
+                    .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(key.to_owned()))?
+                    .extract()
+            };
+
+            let trackers = count("trackers")?;
+            let fingerprints = count("fingerprinting")?;
+            let malware = count("malware")?;
+            let intrusions = count("intrusions")?;
+            let http = count("http_blocks")?;
+
+            let risk: String = threats
+                .get_item("risk_level")?
+                .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("risk_level"))?
+                .extract()?;
+
+            let color = match risk.as_str() {
+                "critical" => "🔴",
+                "high" => "🟠",
+                "medium" => "🟡",
+                _ => "⚪",
+            };
+
+            let short_domain: String = domain.chars().take(45).collect();
+
+            let icon = |value: u64, active: &'static str| {
+                if value > 0 { active } else { "⚪" }
+            };
+
+            write!(
+                report,
+                concat!(
+                    "\n{:2}. {} {:<45}\n",
+                    "    Track: {} {:2}",
+                    " | FP: {} {:2}",
+                    " | Mal: {} {:2}",
+                    " | Intru: {} {:2}",
+                    " | HTTP: {} {:2}",
+                ),
+                index + 1,
+                color,
+                short_domain,
+                icon(trackers, "🔴"),
+                trackers,
+                icon(fingerprints, "🟡"),
+                fingerprints,
+                icon(malware, "🚨"),
+                malware,
+                icon(intrusions, "⛔"),
+                intrusions,
+                icon(http, "🔒"),
+                http,
+            )
+            .expect("writing to String cannot fail");
+        }
+
+        let recent: Vec<&SecurityEvent> = self
+            .events
+            .iter()
+            .skip(self.events.len().saturating_sub(10))
+            .filter(|event| matches!(event.risk.as_str(), "high" | "critical"))
+            .collect();
+
+        write!(report, "\n\nRECENT HIGH-RISK EVENTS: {}", recent.len())
+            .expect("writing to String cannot fail");
+
+        for event in recent.iter().skip(recent.len().saturating_sub(5)) {
+            let indicators = event
+                .threats
+                .iter()
+                .take(2)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            write!(
+                report,
+                "\n  • {} | {} | {}",
+                event.datetime,
+                event.risk.to_uppercase(),
+                indicators,
+            )
+            .expect("writing to String cannot fail");
+        }
+
+        report.push('\n');
+        report.push_str(&"=".repeat(62));
+
+        if self.panic_mode_active {
+            report.push_str("\n  🚨 PANIC MODE ACTIVE - Browser compromised state");
+        } else if self.lockdown_active {
+            report.push_str("\n  🔴 LOCKDOWN ACTIVE - All requests blocked");
+        } else {
+            report.push_str("\n  ✅ No fingerprint leaks. All tracker attempts defended.");
+        }
+
+        report.push('\n');
+        report.push_str(&"=".repeat(62));
+
+        Ok(report)
+    }
+
+    /// Record an HTTP upgrade using existing replacement semantics.
+    fn record_http_upgrade(&mut self, url: &str, timestamp: f64, datetime: String) -> String {
+        let upgraded = url.replacen("http://", "https://", 1);
+
+        self.http_blocks_attempts += 1;
+
+        self.record_event(
+            url.to_owned(),
+            timestamp,
+            datetime,
+            vec!["HTTP_AUTO_UPGRADE".into()],
+            "medium".into(),
+            Some(upgraded.clone()),
+        );
+
+        upgraded
+    }
+
+    /// Record events before evaluating critical security decisions.
+    #[allow(clippy::too_many_arguments)]
+    fn record_network_event(
+        &mut self,
+        url: String,
+        timestamp: f64,
+        datetime: String,
+        threats: Vec<String>,
+        risk: String,
+        window: f64,
+        lockdown: usize,
+        panic: usize,
+    ) -> (bool, bool, bool) {
+        self.record_event(
+            url,
+            timestamp,
+            datetime,
+            threats.clone(),
+            risk.clone(),
+            None,
+        );
+
+        let eligible = self.critical_event_eligible(&risk, threats);
+
+        if !eligible {
+            return (false, false, false);
+        }
+
+        let (engaged, panic_required) = self.record_critical(timestamp, window, lockdown, panic);
+
+        (true, engaged, panic_required)
+    }
+
+    /// Clear event history only after authorized lockdown reset.
+    fn reset_lockdown_and_events(&mut self, authorized: bool) -> bool {
+        if !self.reset_lockdown_state(authorized) {
+            return false;
+        }
+
+        self.clear_events();
+
+        true
     }
 
     fn threat_score(&self) -> u64 {

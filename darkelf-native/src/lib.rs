@@ -43,6 +43,7 @@ mod digest_hex;
 mod domains;
 mod download;
 mod engine;
+mod filter_runtime_policy;
 mod filterlists;
 mod fingerprint;
 mod icons;
@@ -102,6 +103,14 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(domains::registrable_domain, m)?)?;
     m.add_function(wrap_pyfunction!(domains::third_party_check, m)?)?;
     m.add_function(wrap_pyfunction!(filterlists::compile_filterlists, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        filter_runtime_policy::filter_request_eligible,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        filter_runtime_policy::filter_optional_engine_enabled,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(cache::write_compiled_filter, m)?)?;
     m.add_function(wrap_pyfunction!(policy::policy_family_mask, m)?)?;
     m.add_function(wrap_pyfunction!(policy::policy_matches_host_group, m)?)?;
@@ -114,6 +123,42 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lifecycle::subscription_plan_metadata, m)?)?;
     m.add_function(wrap_pyfunction!(supplemental::supplemental_match, m)?)?;
     m.add_function(wrap_pyfunction!(compatibility::compatibility_bypass, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_document_policy,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_expanded_plan,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_legacy_plan,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_guard_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_procedural_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_expanded_source,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_procedural_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_expanded_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        compatibility::compatibility_filter_procedural,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(download::download_filter_list, m)?)?;
     m.add_function(wrap_pyfunction!(download::filter_site_key, m)?)?;
     m.add_function(wrap_pyfunction!(
@@ -148,6 +193,39 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_canvas_seed_native, m)?)?;
     m.add_function(wrap_pyfunction!(darkelf_pq::pq_derive, m)?)?;
     m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_shopify_captcha,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_monitor_request,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_observe_pq,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_media_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_replacement_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_special_ua,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(interceptor_policy::interceptor_tab_id, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_removeparam_allowed,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        interceptor_policy::interceptor_diagnostic_resource,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         interceptor_policy::interceptor_captcha_allowed,
         m
     )?)?;
@@ -161,6 +239,8 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_class::<sentinel_state::NativeSentinelState>()?;
     m.add_class::<pq_session::NativePQSession>()?;
+    m.add_function(wrap_pyfunction!(pq_session::pq_observation_allowed, m)?)?;
+    m.add_function(wrap_pyfunction!(pq_session::pq_initial_chain, m)?)?;
     m.add_class::<pq_session::NativePQTabs>()?;
     m.add_function(wrap_pyfunction!(merge_cache::load_merged_cache, m)?)?;
     m.add_function(wrap_pyfunction!(scriptlets::scriptlet_domains, m)?)?;
@@ -168,6 +248,11 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(anti_adblock::injection_plan, m)?)?;
     m.add_function(wrap_pyfunction!(anti_adblock::flag_enabled, m)?)?;
     m.add_function(wrap_pyfunction!(canvas_policy::canvas_mode, m)?)?;
+    m.add_function(wrap_pyfunction!(canvas_policy::privacy_policy_status, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        canvas_policy::privacy_host_matches_domain,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(canvas_policy::canvas_trusted_domains, m)?)?;
     m.add_function(wrap_pyfunction!(
         canvas_policy::canvas_compatibility_mode,
@@ -178,6 +263,10 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(fingerprint::fingerprint_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_iframe_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_global_ua_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_canvas_script, m)?)?;
+    m.add_function(wrap_pyfunction!(fingerprint::privacy_guard_script, m)?)?;
     m.add_function(wrap_pyfunction!(video_adblock::video_adblock_script, m)?)?;
     m.add_function(wrap_pyfunction!(video_adblock::video_adblock_name, m)?)?;
     m.add_function(wrap_pyfunction!(script_runtime::native_script_plan, m)?)?;
@@ -216,9 +305,15 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(browser_utils::download_filename_parts, m)?)?;
     m.add_function(wrap_pyfunction!(
+        browser_utils::navigator_platform_value,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         browser_storage::profile_website_stores,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(browser_storage::storage_lock_holders, m)?)?;
+    m.add_function(wrap_pyfunction!(browser_storage::snapshot_filename, m)?)?;
     m.add_function(wrap_pyfunction!(browser_backend::browser_backend_info, m)?)?;
     m.add_function(wrap_pyfunction!(
         browser_backend::browser_backend_capabilities,

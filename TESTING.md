@@ -40,3 +40,12 @@ Failures must be investigated rather than hidden
 or represented as successful tests.
 
 See CONTRIBUTING.md for contribution requirements.
+
+## Native 6.0.4 regression coverage
+
+The regression suite includes interceptor evaluation-order
+tests, PQ lifecycle parity tests and historical fixture
+integrity verification.
+
+Run native smoke tests under normal and optimized Python.
+Required CI checks remain mandatory.

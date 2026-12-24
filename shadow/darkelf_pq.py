@@ -17,6 +17,8 @@ import time
 from darkelf_native import (
     NativePQSession,
     NativePQTabs,
+    pq_observation_allowed,
+    pq_initial_chain,
     pq_derive,
     pq_sha3_512,
     pq_fingerprint_native,
@@ -118,7 +120,7 @@ class DarkelfPQ:
     def initialize(self):
         with self._lock:
             seed = secrets.token_bytes(32)
-            self.chain = pq_sha3_512(seed).hex()
+            self.chain = pq_initial_chain(seed)
 
             self._tabs.initialize(seed)
 
@@ -143,7 +145,7 @@ class DarkelfPQ:
             return self._tabs.canvas_seed(tab_id)
 
     def observe(self, url: str, request_type: str | None, seed: bytes):
-        if request_type not in ("xmlhttprequest", "subdocument", "media"):
+        if not pq_observation_allowed(request_type):
             return
 
         with self._lock:
@@ -169,9 +171,7 @@ class DarkelfPQ:
     def status(self) -> str:
         with self._lock:
             self._ensure_alive()
-            if not self._tabs.active():
-                return "standby"
-            return "active"
+            return self._tabs.status()
 
     def seed_age(self) -> int:
         with self._lock:
@@ -191,17 +191,11 @@ class DarkelfPQ:
     def status_info(self) -> dict:
         with self._lock:
             self._ensure_alive()
-            seed_age, last_update = self._native_session.lifecycle_ages(time.time())
-            return {
-                "status": self.status(),
-                "generation": self.generation,
-                "rekeys": self.rekeys,
-                "seed_age": seed_age,
-                "last_update": last_update,
-                "requests": self.total_requests,
-                "tabs": self._tabs.count(),
-                "observed": self._native_session.observed(),
-            }
+            return self._native_session.status_snapshot(
+                time.time(),
+                self._tabs.status(),
+                self._tabs.count(),
+            )
 
     def watchdog(self) -> dict:
         """

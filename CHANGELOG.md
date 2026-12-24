@@ -1,5 +1,22 @@
 # Darkelf Shadow CE Changelog
 
+## 7.5.11
+
+- Updated mandatory Darkelf Native Rust backend to 6.0.4.
+- Expanded native browser privacy and security policies.
+- Consolidated request interception eligibility in Rust.
+- Consolidated filtering configuration and eligibility.
+- Expanded native PQ lifecycle and status coordination.
+- Expanded native MiniAI event and report processing.
+- Migrated browser platform and storage utility policies.
+- Added interceptor evaluation-order and PQ parity tests.
+- Protected the historical PQ reference with SHA256 verification.
+- Preserved regression checks under optimized Python execution.
+- Addressed Ruff and Bandit findings without blanket suppressions.
+- Retained Qt 6.12.1 and Chromium 140.0.7339.264.
+- Retained Darkelf Qt 1.0.0.
+- Local macOS ARM64 DMG signed, notarized and verified.
+
 ## 7.5.10
 
 - Updated mandatory Darkelf Native Rust backend to 6.0.3.

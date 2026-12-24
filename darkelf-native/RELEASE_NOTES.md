@@ -1,3 +1,13 @@
+# Darkelf Native 6.0.4
+
+- Expanded native privacy and browser security coordination.
+- Native interception eligibility and filtering policies.
+- Native PQ lifecycle and status coordination.
+- Native MiniAI event processing and reporting.
+- Native storage diagnostics and navigator platform policies.
+- Expanded differential regression coverage.
+- Existing dependency versions retained.
+
 # Darkelf Native 6.0.3
 
 - Complete copyright and SPDX source attribution.

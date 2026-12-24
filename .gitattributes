@@ -37,3 +37,6 @@
 darkelf-native/*smoke*.py linguist-detectable=false
 darkelf-native/tests/** linguist-detectable=false
 native-build/smoke-*.py linguist-detectable=false
+
+# Preserve historical PQ reference fixture bytes.
+darkelf-native/test_fixtures/pq_reference_2aef24c.py -text
