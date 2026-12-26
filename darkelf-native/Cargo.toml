@@ -15,7 +15,7 @@ sha3 = "0.10"
 hmac = "0.12"
 pyo3 = "0.29"
 aho-corasick = "1.1"
-fancy-regex = "0.16"
+fancy-regex = "0.22"
 regex = "1"
 idna = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
