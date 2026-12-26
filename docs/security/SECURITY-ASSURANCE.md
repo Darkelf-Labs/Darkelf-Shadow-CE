@@ -74,3 +74,7 @@ requirements remain applicable. Local build output reported 45 passing
 Rust tests. Final release CI and distribution verification remain required.
 
 No independent security certification is claimed.
+
+## Shadow 8.0.0
+
+See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

@@ -327,7 +327,7 @@ class HardenedWebPage(QWebEnginePage):
                 attempts = int(pin_request.remainingAttempts())
                 reason_name = self._webauth_enum_name(pin_request.reason())
                 error_name = self._webauth_enum_name(pin_request.error())
-            except (AttributeError, RuntimeError, TypeError, ValueError):
+            except AttributeError, RuntimeError, TypeError, ValueError:
                 min_len = 0
                 attempts = -1
                 reason_name = "Challenge"
@@ -429,9 +429,7 @@ class HardenedWebPage(QWebEnginePage):
         # Authentication-sensitive first-party sites need Chromium's native
         # browser surface.  Do not inject Darkelf fingerprint modifications
         # into those documents or into their challenge/authentication frames.
-        guarded_source = privacy_guard_script(
-            script_source, list(self.COMPATIBILITY_MODE_DOMAINS)
-        )
+        guarded_source = privacy_guard_script(script_source, list(self.COMPATIBILITY_MODE_DOMAINS))
         script_obj.setSourceCode(guarded_source)
         script_obj.setInjectionPoint(injection_point or QWebEngineScript.DocumentCreation)
         script_obj.setRunsOnSubFrames(subframes)
@@ -521,9 +519,7 @@ class HardenedWebPage(QWebEnginePage):
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)
 
     def inject_global_chrome_spoof(self):
-        chrome_ua, script = privacy_global_ua_script(
-            platform.system()
-        )
+        chrome_ua, script = privacy_global_ua_script(platform.system())
         self.profile().setHttpUserAgent(chrome_ua)
 
         self.inject_script(script, injection_point=QWebEngineScript.DocumentCreation, subframes=True)

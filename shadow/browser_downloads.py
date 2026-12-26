@@ -1,7 +1,7 @@
 # Copyright Darkelf Shadow CE contributors.
 # SPDX-License-Identifier: LGPL-3.0-only
 
-from .native_qt import create_download_row, update_download_progress
+from .native_qt import create_download_row, update_download_progress, presentation_widgets
 from darkelf_native import NativeDownloadState
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QMenu
@@ -52,7 +52,7 @@ class DownloadShelf(QWidget):
     def __init__(self):
         super().__init__()
 
-        self.layout = QVBoxLayout(self)
+        (self.layout,) = presentation_widgets("shelf", self, (QVBoxLayout,))
 
     def add_download(self, download):
 
@@ -72,6 +72,7 @@ def create_color_palette_menu(parent, callback):
     menu = QMenu(parent)
 
     from .native_qt import populate_color_palette
+
     for button, color in populate_color_palette(menu):
         button.clicked.connect(lambda _, c=color: callback(QColor(c)))
     return menu

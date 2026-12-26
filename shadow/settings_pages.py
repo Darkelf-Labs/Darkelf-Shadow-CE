@@ -1,397 +1,61 @@
 # Copyright Darkelf Shadow CE contributors.
 # SPDX-License-Identifier: LGPL-3.0-only
 
-from .native_qt import apply_native_sheet as _native_sheet
+"""Settings runtime bindings; native Qt owns page construction and styling."""
+
 from shadow import native_qt as native_settings
-# shadow/settings_pages.py
-
-from PySide6.QtCore import (
-    Qt,
-    Signal,
-    Property,
-    QRectF,  # noqa: F401
-    QUrl,
-    QEasingCurve,
-    QPropertyAnimation,
-)
-
-from PySide6.QtGui import (
-    QColor,
-    QPainter,  # noqa: F401
-    QDesktopServices,
-)
-
-from PySide6.QtWidgets import (
-    QWidget,
-    QLabel,
-    QPushButton,
-    QFrame,
-    QHBoxLayout,
-    QVBoxLayout,
-    QGridLayout,
-    QScrollArea,
-    QSizePolicy,
-    QAbstractButton,
-)
-
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QAction, QColor, QDesktopServices
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 
 
-
-def accent(browser):
-    return browser.accent_color if hasattr(browser, "accent_color") else "#A855F7"
-
-
-# ============================================================
-# Reusable Settings Widgets
-# Paste below ThemeCard
-# ============================================================
-
-
-class SettingsLabel(QLabel):
-    def __init__(self, text):
-        super().__init__(text)
-
-        native_settings.static_style(self, 1)
-
-
-class DescriptionLabel(QLabel):
-    def __init__(self, text):
-        super().__init__(text)
-
-        self.setWordWrap(True)
-
-        native_settings.static_style(self, 2)
-
-
-class SettingsChip(QFrame):
-    def __init__(self, text, color="#A855F7"):
+class _NativeSettingsPage(QWidget):
+    def __init__(self, browser, kind):
         super().__init__()
-        self._accent_label = native_settings.chip(self, text, color)
-
-    def setColor(self, color):
-        native_settings.chip_color(self, self._accent_label, QColor(color).name())
-
-
-class Divider(QFrame):
-    def __init__(self):
-        super().__init__()
-
-        self.setFrameShape(QFrame.HLine)
-
-        native_settings.static_style(self, 3)
-
-
-class StatusBadge(QFrame):
-    def __init__(self, text=""):
-
-        super().__init__()
-
-        self._color = "#A855F7"
-
-        self.dot, self.label = native_settings.create_status_badge(self, text)
-
-        self.setColor("#A855F7")
-
-    def setText(self, text):
-        self.label.setText(text)
-
-    def text(self):
-        return self.label.text()
-
-    def setColor(self, color):
-        self._color = color
-        native_settings.badge_color(self, self.dot, color)
-
-
-class SettingsRow(QFrame):
-    """
-    Reusable:
-
-    Label.....................Widget
-    """
-
-    def __init__(self, title, description="", widget=None):
-        super().__init__()
-        self.description_label = native_settings.settings_row(self, title, description, widget)
-
-
-# ============================================================
-# Animated Switch
-# ============================================================
-
-
-class ToggleSwitch(QAbstractButton):
-    toggledAnimated = Signal(bool)
-
-    def __init__(self):
-
-        super().__init__()
-
-        self.setCursor(Qt.PointingHandCursor)
-
-        self.setCheckable(True)
-
-        self.setFixedSize(58, 32)
-
-        self._offset = 3
-
-        self.anim = QPropertyAnimation(self, b"offset")
-
-        self.anim.setDuration(140)
-
-        self.anim.setEasingCurve(QEasingCurve.OutCubic)
-
-        self.clicked.connect(self.startAnimation)
-
-    #
-    # Property
-    #
-
-    def getOffset(self):
-        return self._offset
-
-    def setOffset(self, value):
-        self._offset = value
-        self.update()
-
-    offset = Property(float, getOffset, setOffset)
-
-    #
-    #
-
-    def startAnimation(self):
-
-        self.anim.stop()
-
-        self.anim.setStartValue(self._offset)
-
-        if self.isChecked():
-            self.anim.setEndValue(29)
-
-        else:
-            self.anim.setEndValue(3)
-
-        self.anim.start()
-
-        self.toggledAnimated.emit(self.isChecked())
-
-    #
-    #
-
-    def paintEvent(self, event):
-
-        native_settings.paint_toggle(self, self._offset, self.isChecked())
-
-
-# ============================================================
-# Section Header
-# ============================================================
-
-
-class SectionHeader(QWidget):
-    def __init__(self, title, subtitle=""):
-        super().__init__()
-        native_settings.section_header(self, title, subtitle)
-
-
-# ============================================================
-# Privacy & Security
-# ============================================================
-
-
-class PrivacyPage(QWidget):
-    def __init__(self, browser):
-
-        super().__init__()
-
         self.browser = browser
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-
-        native_settings.static_style(scroll, 5)
-
-        container = QWidget()
-
-        self.layout = QVBoxLayout(container)
-        self.layout.setContentsMargins(22, 12, 22, 32)
-        self.layout.setSpacing(32)
-
-        scroll.setWidget(container)
-        root.addWidget(scroll)
-
-        # =====================================================
-        # Header
-        # =====================================================
-
-        self.layout.addWidget(SectionHeader("Privacy & Security", "Session privacy and configured protections."))
-
-        # =====================================================
-        # Browser Security
-        # =====================================================
-
-        security = SettingsCard("Browser Security")
-
-        self.javascript_badge = StatusBadge("Enabled")
-
-        security.layout.addWidget(SettingsRow("JavaScript", "JavaScript setting for this profile.", self.javascript_badge))
-
-        security.layout.addWidget(Divider())
-
-        self.fp_badge = StatusBadge("Smart")
-
-        security.layout.addWidget(
-            SettingsRow(
-                "Fingerprint Defense", "Smart Canvas adapts protection by site, with compatibility exceptions.", self.fp_badge
-            )
-        )
-
-        security.layout.addWidget(Divider())
-
-        self.https_badge = StatusBadge("Preferred")
-
-        security.layout.addWidget(
-            SettingsRow("HTTPS", "HTTPS preferred for addresses entered without a scheme.", self.https_badge)
-        )
-
-        security.layout.addWidget(Divider())
-
-        self.webrtc_badge = StatusBadge("Configured")
-
-        security.layout.addWidget(
-            SettingsRow("WebRTC", "Native/JavaScript blocking; compatibility exceptions apply.", self.webrtc_badge)
-        )
-
-        self.layout.addWidget(security)
-
-        # =====================================================
-        # Private Browsing
-        # =====================================================
-
-        private = SettingsCard("Private Browsing")
-
-        self.cookies_badge = StatusBadge("Checking")
-
-        private.layout.addWidget(
-            SettingsRow("Cookies", "Cookie persistence follows the active profile setting.", self.cookies_badge)
-        )
-
-        private.layout.addWidget(Divider())
-
-        self.cache_badge = StatusBadge("Checking")
-
-        private.layout.addWidget(
-            SettingsRow("HTTP Cache", "Cache storage follows the active profile setting.", self.cache_badge)
-        )
-
-        private.layout.addWidget(Divider())
-
-        self.history_badge = StatusBadge("Disabled")
-
-        private.layout.addWidget(
-            SettingsRow("Browsing History", "Session browsing traces are cleared on normal exit.", self.history_badge)
-        )
-
-        private.layout.addWidget(Divider())
-
-        self.profile_badge = StatusBadge("Checking")
-
-        self.profile_row = SettingsRow("Browser Profile", "Current profile mode.", self.profile_badge)
-        private.layout.addWidget(self.profile_row)
-
-        private.layout.addWidget(Divider())
-
-        # -------------------------------------------------
-        # Session-only Bookmarks
-        # -------------------------------------------------
-
-        self.bookmarks_badge = StatusBadge("Session")
-
-        private.layout.addWidget(SettingsRow("Bookmarks", "Session-only bookmarks stored in memory.", self.bookmarks_badge))
-
-        private.layout.addWidget(Divider())
-
-        # -------------------------------------------------
-        # Darkelf Quantum
-        # -------------------------------------------------
-
-        self.quantum_badge = StatusBadge("Active")
-
-        private.layout.addWidget(
-            SettingsRow("Darkelf Quantum", "Session seeds, hash chaining and runtime health checks.", self.quantum_badge)
-        )
-
-        self.layout.addWidget(private)
-
-        # =====================================================
-        # Network Protection
-        # =====================================================
-
-        network = SettingsCard("Network Protection")
-
-        self.tracker_badge = StatusBadge("Active")
-
-        network.layout.addWidget(SettingsRow("Tracker Blocking", "EasyList and heuristic filtering.", self.tracker_badge))
-
-        network.layout.addWidget(Divider())
-
-        self.referrer_badge = StatusBadge("Protected")
-
-        network.layout.addWidget(
-            SettingsRow("Referrer Protection", "Limit cross-site information leakage.", self.referrer_badge)
-        )
-
-        network.layout.addWidget(Divider())
-
-        self.miniai_badge = StatusBadge("Monitoring")
-
-        network.layout.addWidget(SettingsRow("MiniAI Sentinel", "Real-time network monitoring.", self.miniai_badge))
-
-        self.layout.addWidget(network)
-
-        # =====================================================
-        # Content Filtering
-        # =====================================================
-
-        filtering = SettingsCard("Content Filtering")
-
-        self.rules_badge = StatusBadge("Loaded")
-
-        filtering.layout.addWidget(SettingsRow("Network Rules", "Tracker and advertising filter lists.", self.rules_badge))
-
-        filtering.layout.addWidget(Divider())
-
-        self.rule_count_badge = StatusBadge("0")
-
-        filtering.layout.addWidget(SettingsRow("Rules Loaded", "Current active filter rules.", self.rule_count_badge))
-
-        self.layout.addWidget(filtering)
-
-    # ---------------------------------------------------------
-    # Accent Synchronization
-    # ---------------------------------------------------------
+        native_settings.build_settings_page(self, kind, self._accent())
+
+    def _accent(self):
+        return QColor(getattr(self.browser, "accent_color", "#A855F7")).name()
+
+    def _required_label(self, name):
+        label = self.findChild(QLabel, name)
+        if label is None:
+            raise RuntimeError(f"Native Settings field not found: {name}")
+        return label
+
+    def _bind_labels(self, names):
+        for name in names:
+            setattr(self, name, self._required_label(name))
 
     def applyAccent(self):
+        native_settings.set_settings_page_accent(self, self._accent())
 
-        c = (
-            self.browser.accent_color.name()
-            if isinstance(self.browser.accent_color, QColor)
-            else str(self.browser.accent_color)
+
+class PrivacyPage(_NativeSettingsPage):
+    def __init__(self, browser):
+        super().__init__(browser, 0)
+        self._bind_labels(
+            (
+                "javascript_badge",
+                "fp_badge",
+                "https_badge",
+                "webrtc_badge",
+                "cookies_badge",
+                "cache_badge",
+                "history_badge",
+                "profile_badge",
+                "bookmarks_badge",
+                "quantum_badge",
+                "tracker_badge",
+                "referrer_badge",
+                "miniai_badge",
+                "rules_badge",
+                "rule_count_badge",
+                "profile_description",
+            )
         )
-
-        for badge in self.findChildren(StatusBadge):
-            badge.setColor(c)
-        for chip in self.findChildren(SettingsChip):
-            chip.setColor(c)
-
-    # ---------------------------------------------------------
-    # Refresh
-    # ---------------------------------------------------------
 
     def _refresh_profile_status(self):
         profile = getattr(self.browser, "shared_profile", None)
@@ -403,7 +67,7 @@ class PrivacyPage(QWidget):
             private = profile.isOffTheRecord()
             name = profile.storageName() or "Unnamed"
             self.profile_badge.setText("Off-the-record" if private else f"Named: {name}")
-            self.profile_row.description_label.setText(
+            self.profile_description.setText(
                 "Website storage stays off the record."
                 if private
                 else "Session website storage; authentication files retained."
@@ -485,164 +149,22 @@ class PrivacyPage(QWidget):
         self.applyAccent()
 
 
-# ============================================================
-# Darkelf Quantum
-# Place directly ABOVE class AboutPage(QWidget)
-# ============================================================
-
-
-class QuantumPage(QWidget):
+class QuantumPage(_NativeSettingsPage):
     def __init__(self, browser):
-
-        super().__init__()
-
-        self.browser = browser
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-
-        native_settings.static_style(scroll, 6)
-
-        container = QWidget()
-
-        self.layout = QVBoxLayout(container)
-        self.layout.setContentsMargins(22, 12, 22, 32)
-        self.layout.setSpacing(32)
-
-        scroll.setWidget(container)
-        root.addWidget(scroll)
-
-        # =====================================================
-        # Header
-        # =====================================================
-
-        self.layout.addWidget(SectionHeader("Darkelf Quantum", "Session state, runtime health and watchdog checks."))
-
-        # =====================================================
-        # Runtime Health
-        # =====================================================
-
-        runtime = SettingsCard("Runtime Health")
-
-        self.status_badge = StatusBadge("Active")
-        self.watchdog_badge = StatusBadge("Healthy")
-        self.integrity_badge = StatusBadge("Checking")
-        self.session_badge = StatusBadge("Checking")
-
-        runtime.layout.addWidget(SettingsRow("Quantum Engine", "Current Quantum runtime status.", self.status_badge))
-
-        runtime.layout.addWidget(Divider())
-
-        runtime.layout.addWidget(SettingsRow("Watchdog", "Checks Quantum session-state health.", self.watchdog_badge))
-
-        runtime.layout.addWidget(Divider())
-
-        runtime.layout.addWidget(
-            SettingsRow("Integrity", "Checks chain presence and session-state consistency.", self.integrity_badge)
-        )
-
-        runtime.layout.addWidget(Divider())
-
-        runtime.layout.addWidget(SettingsRow("Session", "Current Quantum session state.", self.session_badge))
-
-        self.layout.addWidget(runtime)
-
-        # =====================================================
-        # Session Statistics
-        # =====================================================
-
-        stats = SettingsCard("Session Statistics")
-
-        self.generation_badge = StatusBadge("0")
-        self.rekeys_badge = StatusBadge("0")
-        self.requests_badge = StatusBadge("0")
-        self.tabs_badge = StatusBadge("0")
-        self.seed_age_badge = StatusBadge("0s")
-
-        stats.layout.addWidget(SettingsRow("Generation", "Current Quantum generation.", self.generation_badge))
-
-        stats.layout.addWidget(Divider())
-
-        stats.layout.addWidget(SettingsRow("Rekeys", "Quantum runtime resets.", self.rekeys_badge))
-
-        stats.layout.addWidget(Divider())
-
-        stats.layout.addWidget(SettingsRow("Observed Requests", "Requests recorded by Quantum.", self.requests_badge))
-
-        stats.layout.addWidget(Divider())
-
-        stats.layout.addWidget(SettingsRow("Tracked Seeds", "Tracked session and tab seeds.", self.tabs_badge))
-
-        stats.layout.addWidget(Divider())
-
-        stats.layout.addWidget(SettingsRow("Session Age", "Age of the active Quantum seed.", self.seed_age_badge))
-
-        self.layout.addWidget(stats)
-
-        # =====================================================
-        # Runtime Monitoring
-        # =====================================================
-
-        monitor = SettingsCard("Runtime Monitoring")
-
-        self._quantum_static_rows = []
-        for title, description in (
-            ("Watchdog Monitoring", "Checks Quantum runtime state."),
-            ("Automatic Recovery", "Reinitializes missing or invalid session state when possible."),
-            ("Chain Monitoring", "Checks that session chain state exists."),
-            ("Bounded Memory", "Session-only bounded Quantum memory."),
-        ):
-            if self._quantum_static_rows:
-                monitor.layout.addWidget(Divider())
-            row = SettingsRow(title, description)
-            native_settings.quantum_badge(row, QColor(accent(self.browser)).name())
-            monitor.layout.addWidget(row)
-            self._quantum_static_rows.append(row)
-
-        self.layout.addWidget(monitor)
-
-        # =====================================================
-        # Quantum Defenses
-        # =====================================================
-
-        defenses = SettingsCard("Quantum Defenses")
-
-        defenses.layout.addWidget(
-            DescriptionLabel(
-                "Darkelf Quantum uses SHA3 hash chaining, per-tab seeds, bounded "
-                "session state and watchdog health checks. Its state is kept in "
-                "memory and cleared when the session ends."
+        super().__init__(browser, 1)
+        self._bind_labels(
+            (
+                "status_badge",
+                "watchdog_badge",
+                "integrity_badge",
+                "session_badge",
+                "generation_badge",
+                "rekeys_badge",
+                "requests_badge",
+                "tabs_badge",
+                "seed_age_badge",
             )
         )
-
-        self.layout.addWidget(defenses)
-
-        self.layout.addStretch()
-
-    # ---------------------------------------------------------
-    # Accent
-    # ---------------------------------------------------------
-
-    def applyAccent(self):
-
-        c = (
-            self.browser.accent_color.name()
-            if isinstance(self.browser.accent_color, QColor)
-            else str(self.browser.accent_color)
-        )
-
-        for badge in self.findChildren(StatusBadge):
-            badge.setColor(c)
-        for row in getattr(self, "_quantum_static_rows", ()):
-            native_settings.quantum_badge_color(row, c)
-
-    # ---------------------------------------------------------
-    # Refresh
-    # ---------------------------------------------------------
 
     def refresh(self):
         profile = getattr(
@@ -722,170 +244,26 @@ class QuantumPage(QWidget):
         self.applyAccent()
 
 
-class AboutPage(QWidget):
+class AboutPage(_NativeSettingsPage):
     def __init__(self, browser):
-        super().__init__()
+        super().__init__(browser, 2)
+        self.logo = self._required_label("DarkelfSettingsLogo")
+        versions = [label for label in self.findChildren(QLabel) if label.property("darkelfVersionChip")]
+        if len(versions) != 1:
+            raise RuntimeError("Native About version chip missing or duplicated")
+        versions[0].setText("Version 8.0.0")
 
-        self.browser = browser
+        for button in self.findChildren(QPushButton, "DarkelfSettingsResource"):
+            url = QUrl(button.property("darkelfResourceUrl"))
+            button.clicked.connect(lambda checked=False, url=url: self.open_url(url))
 
-        accent = browser.accent_color.name() if isinstance(browser.accent_color, QColor) else str(browser.accent_color)
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        native_settings.static_style(scroll, 7)
-
-        container = QWidget()
-
-        outer = QVBoxLayout(container)
-        outer.setContentsMargins(12, 8, 12, 20)
-
-        content = QWidget()
-        # Fill the available Settings content area instead of sizing to
-        # the narrow preferred width of the centered About cards.
-        content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(24)
-
-        outer.addWidget(content, 1)
-
-        scroll.setWidget(container)
-        root.addWidget(scroll)
-
-        # -------------------------------------------------
-        # Header
-        # -------------------------------------------------
-
-        layout.addWidget(SectionHeader("About", "Darkelf Shadow Privacy Browser"))
-
-        # -------------------------------------------------
-        # About Card
-        # -------------------------------------------------
-
-        about = SettingsCard()
-
-        logo = QLabel()
-        logo.setAlignment(Qt.AlignCenter)
-
-        self.logo = logo
-        from .browser_icons import branded_pixmap
-        logo.setPixmap(branded_pixmap("darkelf-mark-256.png", accent, 88))
-
-        title = QLabel("Darkelf Shadow")
-        title.setAlignment(Qt.AlignCenter)
-        native_settings.static_style(title, 8)
-
-        version = SettingsChip("Version 7.5.12", accent)
-        license_chip = SettingsChip("LGPL-3.0", accent)
-
-        badges = QHBoxLayout()
-        badges.addStretch()
-        badges.addWidget(version)
-        badges.addWidget(license_chip)
-        badges.addStretch()
-
-        description = QLabel(
-            "Darkelf Shadow is a privacy browser built on Qt WebEngine, with "
-            "tracker filtering, Smart Canvas, WebRTC defenses and MiniAI Sentinel. "
-            "PyPI uses off-the-record browsing; the macOS app uses a named profile "
-            "with website-storage cleanup on normal exit."
-        )
-
-        description.setWordWrap(True)
-
-        native_settings.static_style(description, 9)
-
-        about.layout.addWidget(logo)
-        about.layout.addWidget(title)
-        about.layout.addLayout(badges)
-        about.layout.addSpacing(8)
-        about.layout.addWidget(description)
-
-        layout.addWidget(about)
-
-        # -------------------------------------------------
-        # Features
-        # -------------------------------------------------
-
-        features = SettingsCard("Protection Features")
-
-        flow = QGridLayout()
-        flow.setHorizontalSpacing(8)
-        flow.setVerticalSpacing(8)
-        for index, text in enumerate(
-            (
-                "Private Mode",
-                "Tracker Block",
-                "HTTPS",
-                "Fingerprints",
-                "WebRTC Block",
-                "MiniAI Sentinel",
-            )
-        ):
-            flow.addWidget(SettingsChip(text, accent), index // 3, index % 3)
-        features.layout.addLayout(flow)
-
-        layout.addWidget(features)
-
-        # -------------------------------------------------
-        # Resources
-        # -------------------------------------------------
-
-        resources = SettingsCard("Resources")
-
-        github = QPushButton("GitHub")
-        pypi = QPushButton("PyPI")
-        issues = QPushButton("Report Issue")
-        license_btn = QPushButton("License")
-
-        buttons = (github, pypi, issues, license_btn)
-
-        for btn in buttons:
-            btn.setCursor(Qt.PointingHandCursor)
-
-            _native_sheet(btn, 36, format(accent))
-
-        github.clicked.connect(lambda: self.open_url(QUrl("https://github.com/Darkelf-Labs/Darkelf-Shadow-CE")))
-
-        pypi.clicked.connect(lambda: self.open_url(QUrl("https://pypi.org/project/darkelf-shadow/")))
-
-        issues.clicked.connect(lambda: self.open_url(QUrl("https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues")))
-
-        license_btn.clicked.connect(lambda: self.open_url(QUrl("https://www.gnu.org/licenses/lgpl-3.0.html")))
-
-        row = QGridLayout()
-        row.setHorizontalSpacing(8)
-        row.setVerticalSpacing(8)
-        for index, button in enumerate(buttons):
-            row.addWidget(button, index // 2, index % 2)
-        resources.layout.addLayout(row)
-
-        layout.addWidget(resources)
-
-        # -------------------------------------------------
-        # Footer
-        # -------------------------------------------------
-
-        footer = QLabel("© 2025 Dr. Kevin Moore • Darkelf Project • Shadow Edition")
-
-        footer.setAlignment(Qt.AlignCenter)
-
-        native_settings.static_style(footer, 10)
-
-        layout.addWidget(footer)
-
-        layout.addStretch()
         self.applyAccent()
 
-    # ---------------------------------------------------------
-    # Open links inside Darkelf
-    # ---------------------------------------------------------
+    def applyAccent(self):
+        super().applyAccent()
+        from .browser_icons import branded_pixmap
+
+        self.logo.setPixmap(branded_pixmap("darkelf-mark-256.png", self._accent(), 88))
 
     def open_url(self, url: QUrl):
 
@@ -916,275 +294,20 @@ class AboutPage(QWidget):
         # Final fallback
         QDesktopServices.openUrl(url)
 
-    # ---------------------------------------------------------
-
-    def applyAccent(self):
-        c = QColor(self.browser.accent_color).name()
-        from .browser_icons import branded_pixmap
-        self.logo.setPixmap(branded_pixmap("darkelf-mark-256.png", c, 88))
-        for chip in self.findChildren(SettingsChip):
-            chip.setColor(c)
-        for btn in self.findChildren(QPushButton):
-            sheet = btn.styleSheet()
-            if "QPushButton:hover" in sheet:
-                import re
-
-                btn.setStyleSheet(
-                    re.sub(r"(QPushButton:hover\s*\{\s*border:1px solid )#[0-9a-fA-F]{6}", lambda m: m.group(1) + c, sheet)
-                )
-
     def refresh(self):
         self.applyAccent()
 
 
-# ------------------------------------------------------------
-# Section Card
-# ------------------------------------------------------------
-
-
-class SettingsCard(QFrame):
-    def __init__(self, title="", parent=None):
-        super().__init__(parent)
-
-        self.setObjectName("SettingsCard")
-
-        self._accent_template = """
-        QFrame#SettingsCard{
-
-            background:qlineargradient(
-                x1:0,y1:0,
-                x2:0,y2:1,
-
-                stop:0 #121821,
-                stop:1 #0D1219
-            );
-
-            border:1px solid rgba(168,85,247,.18);
-
-            border-radius:22px;
-        }
-        """
-
-        self.setAccent("#A855F7")
-
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(24, 24, 24, 24)
-        self.layout.setSpacing(18)
-
-        if title:
-            lbl = QLabel(title)
-            native_settings.static_style(lbl, 17)
-            self.layout.addWidget(lbl)
-
-    def setAccent(self, color):
-        rgb = QColor(color)
-        self.setStyleSheet(self._accent_template.replace("168,85,247", f"{rgb.red()},{rgb.green()},{rgb.blue()}"))
-
-
-# ------------------------------------------------------------
-# Accent Color Button
-# ------------------------------------------------------------
-
-
-class AccentButton(QPushButton):
-    clickedColor = Signal(str)
-
-    def __init__(self, color):
-        super().__init__()
-        self.color = color
-        native_settings.accent_button(self, color)
-        self.clicked.connect(lambda: self.clickedColor.emit(color))
-
-
-# ------------------------------------------------------------
-# Theme Preview Card
-# ------------------------------------------------------------
-
-
-class ThemeCard(QFrame):
-    selected = Signal(str)
-
-    def __init__(self, name, colors):
-        super().__init__()
-
-        self.themeName = name
-
-        self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumSize(0, 128)
-        self.setMaximumHeight(142)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-
-        native_settings.static_style(self, 11)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-
-        preview = QFrame()
-        preview.setMinimumHeight(70)
-
-        _native_sheet(preview, 34, format(colors[0]), format(colors[1]), format(colors[2]))
-
-        layout.addWidget(preview)
-
-        label = QLabel(name)
-        native_settings.static_style(label, 12)
-        layout.addWidget(label)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.selected.emit(self.themeName)
-
-        super().mousePressEvent(event)
-
-    def selectTheme(self, name):
-        # Save the selected theme
-        self.browser.homepage_theme = name
-
-        self.browser.refresh_homepage()
-
-        # If the browser has a method to rebuild the homepage, use it
-        if hasattr(self.browser, "refresh_homepage"):
-            self.browser.refresh_homepage()
-            return
-
-        # Otherwise refresh the currently displayed homepage tab
-        try:
-            view = self.browser.current_view()
-
-            if view is not None:
-                url = view.url().toString().lower()
-
-                # Adjust these conditions to match your homepage URL if needed
-                if url == "" or url == "about:blank" or url.startswith("darkelf:") or "homepage" in url:
-                    view.reload()
-        except Exception as e:
-            print("Theme refresh:", e)
-
-
-# ------------------------------------------------------------
-# Appearance
-# ------------------------------------------------------------
-
-
-class AppearancePage(QWidget):
+class AppearancePage(_NativeSettingsPage):
     def __init__(self, browser):
+        super().__init__(browser, 3)
+        for button in self.findChildren(QPushButton, "DarkelfNativeAccentButton"):
+            color = button.property("darkelfColor")
+            button.clicked.connect(lambda checked=False, color=color: self.changeAccent(color))
 
-        super().__init__()
-
-        self.browser = browser
-
-        # Keep Appearance usable at smaller floating-panel sizes.
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        native_settings.static_style(scroll, 13)
-        body = QWidget()
-        root = QVBoxLayout(body)
-        root.setContentsMargins(0, 0, 8, 0)
-        root.setSpacing(14)
-        scroll.setWidget(body)
-        outer.addWidget(scroll)
-
-        title = QLabel("Appearance")
-
-        native_settings.static_style(title, 14)
-
-        subtitle = QLabel("Customize Darkelf's appearance.")
-
-        native_settings.static_style(subtitle, 15)
-
-        root.addWidget(title)
-        root.addWidget(subtitle)
-
-        #
-        # Accent Colors
-        #
-
-        accentCard = SettingsCard("Accent Color")
-
-        colors = [
-            "#A855F7",
-            "#3B82F6",
-            "#10B981",
-            "#EF4444",
-            "#F97316",
-            "#06B6D4",
-            "#EC4899",
-            "#EAB308",
-            "#8B5CF6",
-            "#14B8A6",
-        ]
-
-        color_grid = QGridLayout()
-        color_grid.setHorizontalSpacing(8)
-        color_grid.setVerticalSpacing(10)
-        for index, color in enumerate(colors):
-            btn = AccentButton(color)
-            btn.clickedColor.connect(self.changeAccent)
-            color_grid.addWidget(btn, index // 5, index % 5, Qt.AlignCenter)
-        accentCard.layout.addLayout(color_grid)
-
-        root.addWidget(accentCard)
-
-        #
-        # Themes
-        #
-
-        themeCard = SettingsCard("Background")
-
-        grid = QGridLayout()
-
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(10)
-
-        themes = [
-            ("Aurora", ["#2E026D", "#A855F7", "#34D399"]),
-            ("Nebula", ["#000428", "#004e92", "#8E2DE2"]),
-            ("Void", ["#050505", "#111111", "#2b2b2b"]),
-            ("Matrix", ["#031403", "#0B6E4F", "#00ff66"]),
-            ("Circuit", ["#07131F", "#0F4C81", "#4ADEDE"]),
-            ("Graded", ["#1f2937", "#374151", "#9ca3af"]),
-        ]
-
-        r = 0
-        c = 0
-
-        for name, cols in themes:
-            card = ThemeCard(name, cols)
-
-            card.selected.connect(self.selectTheme)
-
-            grid.addWidget(card, r, c)
-
-            c += 1
-
-            if c == 2:
-                c = 0
-                r += 1
-
-        themeCard.layout.addLayout(grid)
-
-        root.addWidget(themeCard)
-
-        root.addStretch()
-
-    def applyAccent(self):
-
-        c = accent(self.browser)
-        # Refresh theme preview hover outlines without altering preview palette swatches.
-        for widget in self.findChildren(QFrame):
-            sheet = widget.styleSheet()
-            if "QFrame:hover" in sheet and "border:2px solid" in sheet:
-                import re
-
-                widget.setStyleSheet(re.sub(r"border:2px solid #[0-9A-Fa-f]{6};", f"border:2px solid {c};", sheet))
-
-        _native_sheet(self, 35, format(c))
-
-    # -------------------------------------------------
+        for action in self.findChildren(QAction, "DarkelfNativeThemeAction"):
+            name = action.property("darkelfTheme")
+            action.triggered.connect(lambda checked=False, name=name: self.selectTheme(name))
 
     def changeAccent(self, color):
 
@@ -1199,8 +322,6 @@ class AppearancePage(QWidget):
                     dlg.applyAccent()
                 break
             dlg = dlg.parentWidget()
-
-    # -------------------------------------------------
 
     def selectTheme(self, name):
 
@@ -1217,8 +338,6 @@ class AppearancePage(QWidget):
         # Rebuild homepage immediately
         if hasattr(self.browser, "refresh_homepage"):
             self.browser.refresh_homepage()
-
-    # -------------------------------------------------
 
     def refresh(self):
         pass

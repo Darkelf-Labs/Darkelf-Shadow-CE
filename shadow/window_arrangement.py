@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 
 """Darkelf Shadow: frameless traffic lights and visual window arrangement menu."""
-from .native_qt import apply_native_sheet as _native_sheet
+
+from .native_qt import apply_native_sheet as _native_sheet, presentation_tile
 
 from PySide6.QtCore import Qt, QEvent, QTimer
 from PySide6.QtGui import QCursor, QColor
@@ -68,20 +69,7 @@ class _LayoutPreview(QWidget):
 class _LayoutTile(QPushButton):
     def __init__(self, label, layout_id, accent, callback, parent=None):
         super().__init__(parent)
-        self.setObjectName("ShadowLayoutTile")
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(100, 72)
-        _native_sheet(self, 1, format(accent))
-        box = QVBoxLayout(self)
-        box.setContentsMargins(4, 4, 4, 4)
-        box.setSpacing(3)
-        preview = _LayoutPreview(layout_id, accent, self)
-        box.addWidget(preview, alignment=Qt.AlignHCenter)
-        title = QLabel(label, self)
-        title.setAlignment(Qt.AlignCenter)
-        _native_sheet(title, 2)
-        title.setAttribute(Qt.WA_TransparentForMouseEvents)
-        box.addWidget(title)
+        presentation_tile(self, accent, label, layout_id)
         self.clicked.connect(callback)
 
 

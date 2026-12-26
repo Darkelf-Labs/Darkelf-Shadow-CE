@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 
 from .native_qt import apply_native_sheet as _native_sheet
+from .native_qt import presentation_widgets, presentation_find_icon
 # shadow/browser_features.py
 
 import gc
@@ -15,12 +16,8 @@ from PySide6.QtCore import (
     Qt,
     QProcess,
     QTimer,
-    QPointF,
-    QSize,
 )
 
-
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -32,7 +29,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -93,9 +89,7 @@ def _wipe_closed_profile_storage(root):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             # Report process names/PIDs, not website paths or browsing data.
-            detail = storage_lock_holders(
-                last_opened.decode(errors="replace").splitlines()[1:]
-            )
+            detail = storage_lock_holders(last_opened.decode(errors="replace").splitlines()[1:])
             raise RuntimeError(f"Website storage remains locked by {detail}; cleanup did not complete.")
         check = QProcess()
         check.setProgram("/usr/sbin/lsof")
@@ -173,59 +167,18 @@ class BrowserFeaturesMixin:
 
         card = QFrame()
 
-        _native_sheet(card, 8, format(self.accent_color))
-
-        outer = QVBoxLayout(card)
-        outer.setContentsMargins(18, 18, 18, 18)
-        outer.setSpacing(10)
-
-        top = QHBoxLayout()
-
-        icon = QLabel()
-        icon.setFixedSize(42, 42)
-        icon.setAlignment(Qt.AlignCenter)
-
+        icon, title_lbl, url_lbl, open_btn, remove_btn = presentation_widgets(
+            "card", card, (QLabel, QLabel, QLabel, QPushButton, QPushButton), self.accent_color
+        )
         fav = bookmark.get("icon")
-
         if fav and not fav.isNull():
             icon.setPixmap(fav.pixmap(32, 32))
         else:
             icon.setText("🌐")
-            _native_sheet(icon, 17, format(self.accent_color))
-
-        labels = QVBoxLayout()
-
-        title_lbl = QLabel(title)
-        title_lbl.setMaximumWidth(620)
-        title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        _native_sheet(title_lbl, 9)
-
-        url_lbl = QLabel(self._bookmark_display_url(url))
+            _native_sheet(icon, 17, self.accent_color)
+        title_lbl.setText(title)
+        url_lbl.setText(self._bookmark_display_url(url))
         url_lbl.setToolTip(url[:1024] if not url.startswith("data:") else "Internal Darkelf page")
-        url_lbl.setMaximumWidth(620)
-        url_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        url_lbl.setWordWrap(False)
-        _native_sheet(url_lbl, 10)
-
-        labels.addWidget(title_lbl)
-        labels.addWidget(url_lbl)
-
-        top.addWidget(icon)
-        top.addSpacing(12)
-        top.addLayout(labels, 1)
-
-        outer.addLayout(top)
-
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-
-        open_btn = QPushButton("Open")
-        remove_btn = QPushButton("Remove")
-
-        buttons.addWidget(open_btn)
-        buttons.addWidget(remove_btn)
-
-        outer.addLayout(buttons)
 
         open_btn.clicked.connect(lambda: self.navigate_to(url))
 
@@ -287,92 +240,20 @@ class BrowserFeaturesMixin:
         self._bookmark_panel = floating
 
         self._bookmark_body = body
-        _native_sheet(body, 11, format(self.accent_color), format(self.accent_color))
-
-        root = QVBoxLayout(body)
-        root.setContentsMargins(22, 20, 22, 18)
-        root.setSpacing(14)
-
-        # Header
-        title = QLabel("Bookmarks")
-        self._bookmark_title_label = title
-        title.setStyleSheet(f"font-size:26px;font-weight:800;color:{self.accent_color};")
-        subtitle = QLabel("Save, open, and manage your current page bookmarks.")
-        subtitle.setStyleSheet("color:#9aa6b4;font-size:13px;")
-        root.addWidget(title)
-        root.addWidget(subtitle)
-
-        # Current page panel
-        panel = QFrame()
-        panel.setObjectName("panel")
-        panel_layout = QVBoxLayout(panel)
-        panel_layout.setContentsMargins(16, 14, 16, 14)
-        panel_layout.setSpacing(10)
-
-        view = self.current_view()
-        if view:
-            page_title = view.title() or "Untitled Page"
-            page_url = view.url().toString()
-        else:
-            page_title = "No Active Page"
-            page_url = ""
-
-        title_lbl = QLabel(page_title)
-        self._bookmark_current_title = title_lbl
-        _native_sheet(title_lbl, 12)
-
-        # Data URLs contain entire HTML documents and should not fill the UI.
-        display_url = self._bookmark_display_url(page_url) if page_url else "No URL available"
-        url_lbl = QLabel(display_url)
-        self._bookmark_current_url = url_lbl
-        url_lbl.setMaximumWidth(720)
-        url_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        url_lbl.setWordWrap(False)
-        url_lbl.setToolTip(page_url[:2048] if not page_url.startswith("data:") else "Internal Darkelf page")
-        url_lbl.setStyleSheet("color:#90a0b2;font-size:12px;")
-
-        btn_row = QHBoxLayout()
-        btn_row.setContentsMargins(0, 2, 0, 0)
-        btn_row.setSpacing(8)
-
-        save_btn = QPushButton("Save Current Page")
-        save_btn.setObjectName("accent")
+        (
+            self._bookmark_title_label,
+            self._bookmark_current_title,
+            self._bookmark_current_url,
+            save_btn,
+            close_btn,
+            self.bookmark_scroll,
+            self.bookmark_cards,
+        ) = presentation_widgets(
+            "bookmarks", body, (QLabel, QLabel, QLabel, QPushButton, QPushButton, QScrollArea, QVBoxLayout), self.accent_color
+        )
         save_btn.clicked.connect(self.add_bookmark)
-
-        close_btn = QPushButton("Close")
         close_btn.clicked.connect(floating.hide)
-
-        btn_row.addStretch()
-        btn_row.addWidget(close_btn)
-        btn_row.addWidget(save_btn)
-
-        panel_layout.addWidget(title_lbl)
-        panel_layout.addWidget(url_lbl)
-        panel_layout.addLayout(btn_row)
-        root.addWidget(panel)
-
-        # Saved list title
-        list_title = QLabel("Saved Bookmarks")
-        _native_sheet(list_title, 13)
-        root.addWidget(list_title)
-
-        # Scroll list
-        self.bookmark_scroll = QScrollArea()
-        self.bookmark_scroll.setWidgetResizable(True)
-        self.bookmark_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.bookmark_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        _native_sheet(self.bookmark_scroll, 14)
-
-        holder = QWidget()
-        holder.setMinimumWidth(0)
-        holder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.bookmark_cards = QVBoxLayout(holder)
-        self.bookmark_cards.setContentsMargins(0, 0, 0, 0)
-        self.bookmark_cards.setSpacing(10)
-        self.bookmark_cards.setAlignment(Qt.AlignTop)
-
-        self.bookmark_scroll.setWidget(holder)
-        root.addWidget(self.bookmark_scroll, 1)
+        self.refresh_bookmark_current_page()
 
         self._bookmark_last_accent = self.accent_color
         self.refresh_bookmark_manager()
@@ -483,53 +364,9 @@ class BrowserFeaturesMixin:
 
     def _create_find_bar(self):
         self.find_bar = QFrame()
-        self.find_bar.hide()
-        self.find_bar.setFixedHeight(42)
-
-        layout = QHBoxLayout(self.find_bar)
-        layout.setContentsMargins(12, 4, 12, 4)
-        layout.setSpacing(8)
-        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-
-        title = QLabel("Find")
-
-        self.find_edit = QLineEdit()
-        self.find_edit.setPlaceholderText("Find in page")
-        self.find_edit.setFixedHeight(32)
-        self.find_edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        self.find_count = QLabel("")
-
-        self.find_prev_btn = QToolButton()
-        self.find_prev_btn.setToolTip("Previous match")
-        self.find_prev_btn.setAccessibleName("Previous match")
-
-        self.find_next_btn = QToolButton()
-        self.find_next_btn.setToolTip("Next match")
-        self.find_next_btn.setAccessibleName("Next match")
-
-        self.find_close_btn = QToolButton()
-        self.find_close_btn.setToolTip("Close Find bar")
-        self.find_close_btn.setAccessibleName("Close Find bar")
-
-        for btn in (
-            self.find_prev_btn,
-            self.find_next_btn,
-            self.find_close_btn,
-        ):
-            btn.setFixedSize(32, 32)
-            btn.setIconSize(QSize(18, 18))
-            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-
-        layout.addWidget(title)
-        layout.addWidget(self.find_edit)
-        layout.addWidget(self.find_count)
-        layout.addWidget(self.find_prev_btn)
-        layout.addWidget(self.find_next_btn)
-
-        layout.addStretch()
-
-        layout.addWidget(self.find_close_btn)
+        (self.find_edit, self.find_count, self.find_prev_btn, self.find_next_btn, self.find_close_btn) = presentation_widgets(
+            "find", self.find_bar, (QLineEdit, QLabel, QToolButton, QToolButton, QToolButton)
+        )
 
         self._update_find_bar_style()
 
@@ -545,37 +382,16 @@ class BrowserFeaturesMixin:
 
         _native_sheet(self.find_bar, 15, format(c), format(c), format(c))
 
-        for name, symbol, color in (
-            ("find_prev_btn", "previous", "#cfd8e3"),
-            ("find_next_btn", "next", "#cfd8e3"),
-            ("find_close_btn", "close", c),
+        for key, (name, color) in enumerate(
+            (
+                ("find_prev_btn", "#cfd8e3"),
+                ("find_next_btn", "#cfd8e3"),
+                ("find_close_btn", c),
+            )
         ):
             button = getattr(self, name, None)
             if button is not None:
-                button.setIcon(self._make_find_button_icon(symbol, color))
-
-    def _make_find_button_icon(self, symbol, color):
-        # Draw around the icon's center instead of relying on font baselines.
-        ratio = self.devicePixelRatioF()
-        pixmap = QPixmap(round(18 * ratio), round(18 * ratio))
-        pixmap.setDevicePixelRatio(ratio)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(QColor(color), 2.0)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        if symbol == "close":
-            segments = ((5, 5, 13, 13), (13, 5, 5, 13))
-        elif symbol == "previous":
-            segments = ((11, 4, 6, 9), (6, 9, 11, 14))
-        else:
-            segments = ((7, 4, 12, 9), (12, 9, 7, 14))
-        for x1, y1, x2, y2 in segments:
-            painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-        painter.end()
-        return QIcon(pixmap)
+                presentation_find_icon(button, key, color)
 
     def show_find_bar(self):
         self.find_bar.show()

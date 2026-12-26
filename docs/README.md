@@ -14,6 +14,7 @@ Central documentation index for Darkelf Shadow CE.
 - [Current release scripts](../scripts/release/)
 - [Archived release scripts](../scripts/release/archive/)
 
+- [BUILD 8.0.0](builds/BUILD-8.0.0.md)
 - [BUILD 7.5.12](builds/BUILD-7.5.12.md)
 - [BUILD 7.5.11](builds/BUILD-7.5.11.md)
 - [BUILD 7.5.10](builds/BUILD-7.5.10.md)
@@ -31,6 +32,7 @@ Central documentation index for Darkelf Shadow CE.
 
 ## Release notes
 
+- [RELEASE NOTES 8.0.0](releases/RELEASE-NOTES-8.0.0.md)
 - [RELEASE NOTES 7.5.12](releases/RELEASE-NOTES-7.5.12.md)
 - [RELEASE NOTES 7.5.11](releases/RELEASE-NOTES-7.5.11.md)
 

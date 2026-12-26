@@ -31,6 +31,7 @@ mod service_state;
 mod shortcuts;
 mod site_compatibility;
 mod subscription_catalog;
+mod tab_core;
 mod tab_state;
 mod youtube_compat;
 use pyo3::prelude::*;

@@ -388,13 +388,8 @@ class DarkelfMiniAISentinel:
 
     def get_threat_report(self):
         uptime = time.time() - self.session_start
-        domains = [
-            urlparse(url).netloc or "unknown"
-            for url in self._native_state.event_urls()
-        ]
-        return self._native_state.threat_report(
-            uptime, self.fingerprint_apis, domains
-        )
+        domains = [urlparse(url).netloc or "unknown" for url in self._native_state.event_urls()]
+        return self._native_state.threat_report(uptime, self.fingerprint_apis, domains)
 
     def is_locked_down(self):
         return self._native_state.lockdown_active

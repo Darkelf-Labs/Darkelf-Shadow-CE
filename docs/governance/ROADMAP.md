@@ -8,7 +8,7 @@ depend on upstream compatibility and available resources.
 
 ### January–March
 
-- Maintain Shadow CE 7.5.x compatibility.
+- Track Shadow CE 8.0.0 compatibility.
 - Address upstream security updates.
 - Improve release signing and verification.
 - Establish measurable automated test coverage.
@@ -53,3 +53,7 @@ security review and cross-platform validation.
 Native shortcut recognition is implemented. Further priorities
 include native interface consolidation, accessibility, cross-platform
 shortcut validation and automated behavioral regression coverage.
+
+## Shadow 8.0.0
+
+See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

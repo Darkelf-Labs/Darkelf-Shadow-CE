@@ -176,6 +176,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         # TABS
         # -----------------------------
         from .native_qt import configure_tabs
+
         self.tabs = QTabWidget()
         self.plus_btn = QToolButton()
         configure_tabs(self.tabs, self.plus_btn, self.accent_color)
@@ -368,17 +369,12 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         apply_rounded_window_mask(self, radius)
         self._shadow_mask_geometry = geometry
 
-
     def showEvent(self, event):
         super().showEvent(event)
 
-        QTimer.singleShot(
-            0, self._update_rounded_window_mask
-        )
+        QTimer.singleShot(0, self._update_rounded_window_mask)
 
-        QTimer.singleShot(
-            0, self._restore_browser_keyboard_focus
-        )
+        QTimer.singleShot(0, self._restore_browser_keyboard_focus)
 
     def _restore_browser_keyboard_focus(self):
         if not isValid(self):
@@ -420,8 +416,6 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         super().resizeEvent(event)
         self._update_rounded_window_mask()
 
-
-
     def changeEvent(self, event):
         super().changeEvent(event)
 
@@ -429,13 +423,9 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             titlebar = self.menuWidget()
 
             if isinstance(titlebar, ShadowTitleBar):
-                titlebar.setVisible(
-                    not self.isFullScreen()
-                )
+                titlebar.setVisible(not self.isFullScreen())
 
-            QTimer.singleShot(
-                0, self._update_rounded_window_mask
-            )
+            QTimer.singleShot(0, self._update_rounded_window_mask)
 
             if self.isMinimized():
                 self._restore_from_dock_pending = True
@@ -444,32 +434,22 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             elif event.oldState() & Qt.WindowMinimized:
                 self._restore_from_dock_pending = True
 
-                QTimer.singleShot(
-                    0, self._restore_dock_keyboard_focus
-                )
+                QTimer.singleShot(0, self._restore_dock_keyboard_focus)
 
         elif event.type() == QEvent.ActivationChange:
             self._shortcut_dispatch = None
 
             if self.isActiveWindow():
-                if getattr(
-                    self, "_restore_from_dock_pending", False
-                ):
-                    QTimer.singleShot(
-                        0, self._restore_dock_keyboard_focus
-                    )
+                if getattr(self, "_restore_from_dock_pending", False):
+                    QTimer.singleShot(0, self._restore_dock_keyboard_focus)
                 else:
-                    QTimer.singleShot(
-                        0, self._restore_browser_keyboard_focus
-                    )
+                    QTimer.singleShot(0, self._restore_browser_keyboard_focus)
 
     def _restore_dock_keyboard_focus(self):
         if not isValid(self):
             return
 
-        if not getattr(
-            self, "_restore_from_dock_pending", False
-        ):
+        if not getattr(self, "_restore_from_dock_pending", False):
             return
 
         if not self.isVisible() or self.isMinimized():
@@ -496,7 +476,6 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
                 self._position_link_preview(obj)
             elif event.type() in (QEvent.Leave, QEvent.Hide):
                 self._hide_link_preview(obj)
-
 
         event_type = event.type()
 
@@ -526,9 +505,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         signature = (key, modifiers)
 
         if event_type == QEvent.KeyRelease:
-            pending = getattr(
-                self, "_shortcut_dispatch", None
-            )
+            pending = getattr(self, "_shortcut_dispatch", None)
 
             if pending is not None and pending[0] == key:
                 self._shortcut_dispatch = None
@@ -536,9 +513,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             return super().eventFilter(obj, event)
 
         if event_type == QEvent.KeyPress:
-            pending = getattr(
-                self, "_shortcut_dispatch", None
-            )
+            pending = getattr(self, "_shortcut_dispatch", None)
 
             self._shortcut_dispatch = None
 
@@ -907,9 +882,7 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
                     import ssl
                     import certifi
 
-                    context = ssl.create_default_context(
-                        cafile=certifi.where()
-                    )
+                    context = ssl.create_default_context(cafile=certifi.where())
                     connection = http.client.HTTPSConnection(
                         parsed.hostname,
                         port=parsed.port,

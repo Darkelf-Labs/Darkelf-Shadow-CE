@@ -28,8 +28,6 @@ from shadow.settings_pages import (
     PrivacyPage,
     QuantumPage,
     AboutPage,
-    SettingsCard,
-    ToggleSwitch,
 )
 
 
@@ -72,7 +70,21 @@ class DarkelfSettingsDialog(QDialog):
         # ----------------
 
         for btn in self.buttons:
-            _native_sheet(btn, 38, format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()), format(c), format(color.red()), format(color.green()), format(color.blue()))  # noqa: E501
+            _native_sheet(
+                btn,
+                38,
+                format(color.red()),
+                format(color.green()),
+                format(color.blue()),
+                format(c),
+                format(color.red()),
+                format(color.green()),
+                format(color.blue()),
+                format(c),
+                format(color.red()),
+                format(color.green()),
+                format(color.blue()),
+            )  # noqa: E501
 
         # ---------------
         # Refresh pages
@@ -80,15 +92,12 @@ class DarkelfSettingsDialog(QDialog):
 
         from .browser_icons import branded_pixmap
         from PySide6.QtGui import QIcon
+
         self.about_btn.setIcon(QIcon(branded_pixmap("darkelf-mark-128.png", c, 24)))
         _native_sheet(self.close_btn, 37, format(c))
         for page in self.pages:
             if hasattr(page, "applyAccent"):
                 page.applyAccent()
-            for card in page.findChildren(SettingsCard):
-                card.setAccent(c)
-            for toggle in page.findChildren(ToggleSwitch):
-                toggle.update()
         self.update()
 
     ######################################################################
@@ -103,8 +112,9 @@ class DarkelfSettingsDialog(QDialog):
         self.about_btn = QPushButton("About Darkelf", self)
         self.close_btn = QPushButton("Close", self)
         self.stack = QStackedWidget(self)
-        native_settings.shell(self, self.stack, self.appearance_btn, self.privacy_btn,
-                              self.quantum_btn, self.about_btn, self.close_btn)
+        native_settings.shell(
+            self, self.stack, self.appearance_btn, self.privacy_btn, self.quantum_btn, self.about_btn, self.close_btn
+        )
 
         self.appearance_page = AppearancePage(self.browser)
         self.privacy_page = PrivacyPage(self.browser)
@@ -115,7 +125,6 @@ class DarkelfSettingsDialog(QDialog):
         self.stack.addWidget(self.privacy_page)
         self.stack.addWidget(self.quantum_page)
         self.stack.addWidget(self.about_page)
-
 
         # ------------
         # Navigation

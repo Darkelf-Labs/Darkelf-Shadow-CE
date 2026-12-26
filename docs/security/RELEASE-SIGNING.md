@@ -129,3 +129,7 @@ checksum and native provenance files after successful publication.
 
 PyPI uploads use GitHub Trusted Publishing. The unchanged Darkelf Qt
 1.0.0 package does not require republication.
+
+## Shadow 8.0.0
+
+See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

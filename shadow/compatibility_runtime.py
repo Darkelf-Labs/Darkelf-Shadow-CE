@@ -17,8 +17,6 @@ _RULES = ""
 _SOURCES = ("ublock-filters", "ublock-quick-fixes")
 
 
-
-
 def _procedural_allowed(host):
     return native.compatibility_procedural_allowed(host)
 
@@ -28,7 +26,7 @@ def _read_local():
         with (_ROOT / "compatibility-rules.txt").open("rb") as stream:
             data = stream.read(_LIMIT + 1)
         return data.decode("utf-8") if len(data) <= _LIMIT else ""
-    except (OSError, UnicodeError):
+    except OSError, UnicodeError:
         return ""
 
 
@@ -74,9 +72,7 @@ def install_compatibility(page):
             return
         try:
             url = page.url()
-            decision = native.compatibility_document_policy(
-                url.scheme(), url.host(), url.toString(), url.path()
-            )
+            decision = native.compatibility_document_policy(url.scheme(), url.host(), url.toString(), url.path())
             if decision is None:
                 return
             host, policy, classification = decision
@@ -93,7 +89,10 @@ def install_compatibility(page):
                     page.runJavaScript(source, QWebEngineScript.ScriptWorldId.ApplicationWorld.value)
                     print(f"[Darkelf Compatibility] expanded dispatched host={host}")
             scripts = native.compatibility_legacy_plan(
-                host, url.toString(), rules, scripts,
+                host,
+                url.toString(),
+                rules,
+                scripts,
                 os.environ.get("DARKELF_PROCEDURAL", ""),
             )
             for source in scripts:
@@ -120,8 +119,6 @@ def _expanded_allowed(host):
         os.environ.get("DARKELF_EXPANDED_SCRIPTLETS", ""),
         os.environ.get("DARKELF_EXPANDED_HOSTS", ""),
     )
-
-
 
 
 def _expanded_source(host, program):

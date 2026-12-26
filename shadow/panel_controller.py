@@ -6,6 +6,7 @@ from .native_qt import ShadowFloatingPanel
 from shadow.settings_dialog import DarkelfSettingsDialog
 from shadow.darkelf_inspector import DarkelfInspector
 
+
 def open_settings_panel(browser):
     panel = getattr(browser, "_shadow_settings_floating", None)
     if panel is None:
@@ -28,7 +29,7 @@ def open_settings_panel(browser):
         if hasattr(settings, "close_btn"):
             try:
                 settings.close_btn.clicked.disconnect()
-            except (RuntimeError, TypeError):
+            except RuntimeError, TypeError:
                 pass
             settings.close_btn.clicked.connect(panel.hide)
         panel.body.addWidget(settings)

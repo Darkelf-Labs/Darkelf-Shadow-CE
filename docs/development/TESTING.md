@@ -60,3 +60,7 @@ after tab switching and after minimizing and restoring the browser.
 
 Verify Inspector layout, Help, shortcut testing and accent synchronization.
 Retain all existing native filtering and security regression tests.
+
+## Shadow 8.0.0
+
+See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

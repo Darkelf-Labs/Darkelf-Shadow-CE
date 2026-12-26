@@ -169,7 +169,7 @@ jobs:
           fi
           python -m build --wheel --outdir "$PWD/dist" .
           python -m twine check dist/*.whl
-          python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-7.5.12-py3-none-any.whl"))'
+          python -c 'from pathlib import Path; assert list(Path("dist").glob("darkelf_shadow-8.0.0-py3-none-any.whl"))'
       - name: Audit Linux wheel compatibility
         if: runner.os == 'Linux'
         shell: bash
@@ -273,7 +273,7 @@ jobs:
 
           LICENSES
 
-          python -m wheel pack unpacked/darkelf_qt-1.0.0 -d licensed
+          python -m wheel pack unpacked/darkelf_qt-1.0.1 -d licensed
 
           rm repaired/*.whl
           cp licensed/*.whl repaired/
@@ -316,7 +316,36 @@ jobs:
       - name: Install candidate using pipx
         shell: bash
         run: |
-          python -m pipx install --python "$(python -c 'import sys; print(sys.executable)')" --pip-args="--find-links=$PWD/dist --find-links=$RUNNER_TEMP/native-test-wheels" "$PWD/dist/darkelf_shadow-7.5.12-py3-none-any.whl"
+          python -m pipx install --python "$(python -c 'import sys; print(sys.executable)')" --pip-args="--find-links=$PWD/dist --find-links=$RUNNER_TEMP/native-test-wheels" "$PWD/dist/darkelf_shadow-8.0.0-py3-none-any.whl"
+      - name: Install the exact preview Qt bridge wheel
+        shell: bash
+        run: |
+          BRIDGES=(dist/darkelf_qt-*.whl)
+          test "${#BRIDGES[@]}" -eq 1
+          test -f "${BRIDGES[0]}"
+          python -m pipx runpip darkelf-shadow install --no-deps --force-reinstall "$PWD/${BRIDGES[0]}"
+      - name: Test installed Inspector, Settings and toolbar native UI
+        shell: bash
+        run: |
+          VENV_ROOT="$(python -m pipx environment --value PIPX_LOCAL_VENVS)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PY="$VENV_ROOT/darkelf-shadow/Scripts/python.exe"
+          else
+            PY="$VENV_ROOT/darkelf-shadow/bin/python"
+          fi
+          cp native-build/smoke-inspector-native.py "$RUNNER_TEMP/"
+          cp native-build/smoke-settings-native.py "$RUNNER_TEMP/"
+          cp native-build/smoke-toolbar-native.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$PY" -X faulthandler -u smoke-inspector-native.py
+            xvfb-run -a "$PY" -X faulthandler -u smoke-settings-native.py
+            xvfb-run -a "$PY" -X faulthandler -u smoke-toolbar-native.py
+          else
+            "$PY" -X faulthandler -u smoke-inspector-native.py
+            "$PY" -X faulthandler -u smoke-settings-native.py
+            "$PY" -X faulthandler -u smoke-toolbar-native.py
+          fi
       - name: Test installed bridge and profile
         shell: bash
         run: |

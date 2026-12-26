@@ -49,7 +49,7 @@ def _is_native_darkelf_app():
                 and info.get("CFBundleExecutable") == executable.name
             ):
                 return True
-        except (OSError, ValueError, plistlib.InvalidFileException, ExpatError):
+        except OSError, ValueError, plistlib.InvalidFileException, ExpatError:
             # Missing/unreadable bundle metadata defaults to ephemeral storage.
             continue
 
@@ -58,6 +58,7 @@ def _is_native_darkelf_app():
 
 def create_browser_profile(app):
     from PySide6.QtWebEngineCore import QWebEngineProfile
+
     if _is_native_darkelf_app():
         # Native DMG app: named profile for custom-engine authentication.
         profile = QWebEngineProfile("Darkelf", app)
@@ -229,7 +230,6 @@ def main():
     from shadow.app_menu import install_application_menu
 
     install_application_menu(browser)
-
 
     from PySide6.QtCore import QTimer
 

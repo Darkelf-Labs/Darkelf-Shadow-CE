@@ -44,6 +44,16 @@ cxxflags = flags("CXXFLAGS")
 objcxxflags = flags("OBJCXXFLAGS")
 ldflags = flags("LDFLAGS")
 
+# Opt-in only for source-tree testing against an existing PySide6 runtime.
+# Do not embed a machine-specific runtime path in a distribution build.
+runtime_lib = os.environ.get("DARKELF_QT_RUNTIME_LIB")
+if runtime_lib:
+    runtime = Path(runtime_lib).resolve(strict=True)
+    for framework in ("QtCore", "QtGui", "QtWidgets", "QtSvg"):
+        if not (runtime / f"{framework}.framework/Versions/A/{framework}").is_file():
+            raise SystemExit(f"Missing runtime framework: {framework}")
+    ldflags += ["-Wl,-headerpad_max_install_names", "-Xlinker", "-rpath", "-Xlinker", str(runtime)]
+
 common = [
     "-std=c++17",
     "-O2",

@@ -1,4 +1,4 @@
-# Darkelf Native 6.0.5
+# Darkelf Native 6.0.6
 
 Native Rust extension for Darkelf Shadow CE, with native SVG icon geometry and batched MiniAI URL indicator matching.
 
@@ -34,6 +34,6 @@ Keep Cargo.lock. Distribution: `darkelf-native`; import: `darkelf_native`. Inclu
 
 ## Validation and license
 
-The icon, MiniAI and PQ Preview 1 changes passed local checks as reported by the maintainer. Native 6.0.5 wheels and the packaged browser require release validation. LGPL-3.0-only; see repository LICENSE and THIRD_PARTY_NOTICES.md. Dependencies retain their own licenses.
+The icon, MiniAI and PQ Preview 1 changes passed local checks as reported by the maintainer. Native 6.0.6 wheels and the packaged browser require release validation. LGPL-3.0-only; see repository LICENSE and THIRD_PARTY_NOTICES.md. Dependencies retain their own licenses.
 
 Native anomaly windows preserve the existing tracker and request thresholds.

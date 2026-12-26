@@ -20,21 +20,14 @@ impl NativeTabState {
     }
 }
 
-/// Return the next selected index, or None when cycling is unnecessary.
 #[pyfunction]
 pub fn tab_cycle_index(count: i32, current: i32, forward: bool) -> Option<i32> {
-    if count <= 1 || current < -1 || current >= count {
-        return None;
-    }
-    let delta = if forward { 1 } else { -1 };
-    Some((current + delta).rem_euclid(count))
+    crate::tab_core::tab_cycle_index(count, current, forward)
 }
 
-/// Resolve a close request against the live Qt tab count.
 #[pyfunction]
 pub fn tab_close_index(count: i32, current: i32, requested: Option<i32>) -> Option<i32> {
-    let index = requested.unwrap_or(current);
-    (index >= 0 && index < count).then_some(index)
+    crate::tab_core::tab_close_index(count, current, requested)
 }
 
 #[cfg(test)]

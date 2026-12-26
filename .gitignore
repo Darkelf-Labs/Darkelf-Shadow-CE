@@ -72,3 +72,5 @@ shadow/_native/
 # Generated release artifacts
 /dist-preview/
 *.pre-preview.bak
+
+/darkelf-native/abi/target/

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 
 """AppKit menu and native About panel; Python owns only browser dispatch."""
+
 import ctypes as C
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ from shiboken6 import isValid
 
 from shadow.native_qt import _fn, _ptr, _accent
 
-APP_VERSION = "7.5.12"
+APP_VERSION = "8.0.0"
 _CALLBACK = C.CFUNCTYPE(None, C.c_int)
 _LINKS = {
     3: "https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/blob/main/THIRD_PARTY_NOTICES.md",
@@ -84,10 +85,12 @@ class ApplicationMenu:
 
         icon = Path(__file__).resolve().parent / "assets/darkelf-mark-256.png"
         values = (
-            self.browser.accent_color, APP_VERSION,
+            self.browser.accent_color,
+            APP_VERSION,
             runtime_version("qWebEngineChromiumVersion"),
             runtime_version("qWebEngineVersion"),
-            version("darkelf-native"), str(icon),
+            version("darkelf-native"),
+            str(icon),
         )
         if not _fn("darkelf_about_show", [C.c_void_p] + [C.c_char_p] * 6 + [_CALLBACK])(
             _ptr(self.browser, QWidget), *map(_accent, values), self.callback

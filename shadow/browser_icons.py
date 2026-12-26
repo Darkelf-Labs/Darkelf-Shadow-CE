@@ -94,6 +94,7 @@ def branded_pixmap(filename, color, size):
     from pathlib import Path
     from PySide6.QtGui import QColor, QPainter, QPixmap
     from PySide6.QtCore import Qt
+
     pix = QPixmap(str(Path(__file__).parent / "assets" / filename))
     if pix.isNull():
         return pix

@@ -7,10 +7,8 @@ from . import native_qt as _native_style
 # --------------------------------------------------
 
 from PySide6.QtCore import (
-    Qt,
     QPoint,  # noqa: F401
     QPointF,  # noqa: F401
-    QTimer,
 )
 
 # --------------------------------------------------
@@ -18,7 +16,6 @@ from PySide6.QtCore import (
 # --------------------------------------------------
 
 from PySide6.QtGui import (
-    QAction,
     QColor,
     QPalette,  # noqa: F401
     QPainter,  # noqa: F401
@@ -33,12 +30,6 @@ from PySide6.QtGui import (
 
 from PySide6.QtWidgets import (
     QApplication,
-    QLineEdit,
-    QMenu,
-    QProxyStyle,
-    QStyle,
-    QToolBar,
-    QToolButton,
 )
 
 # --------------------------------------------------
@@ -67,12 +58,6 @@ from shadow.browser_icons import (
     make_inspector_icon,
     make_nuke_icon,
     make_settings_icon,
-    make_source_icon,
-    make_cut_icon,
-    make_copy_icon,
-    make_paste_icon,
-    make_delete_icon,
-    make_select_all_icon,
 )
 
 from shadow.browser_downloads import (
@@ -104,55 +89,6 @@ def cached_icon(factory, color, size):
 # --------------------------------------------------
 
 
-class _LeftSubmenuStyle(QProxyStyle):
-    def drawPrimitive(self, element, option, painter, widget=None):
-        if (
-            element == QStyle.PrimitiveElement.PE_IndicatorArrowRight
-            and isinstance(widget, QMenu)
-            and widget.objectName() == "darkelfToolbarMenu"
-        ):
-            return
-        super().drawPrimitive(element, option, painter, widget)
-
-
-from shadow.native_qt import NativeMenu, align_toolbar_menu  # noqa: E402
-
-
-class _AlignedToolbarMenu(NativeMenu):
-    """Anchor the toolbar popup to the browser's inside right edge."""
-
-    def __init__(self, parent, button):
-        super().__init__(parent)
-        self._anchor_button = button
-        self.setMinimumWidth(240)
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        self._align_to_toolbar()
-        QTimer.singleShot(0, self._align_to_toolbar)
-
-    def _align_to_toolbar(self):
-        if not self.isVisible():
-            return
-        button = self._anchor_button
-        align_toolbar_menu(self, button)
-
-
-class _SpacedScriptShieldMenu(NativeMenu):
-    """Keep native submenu handling, but separate the two popup borders."""
-
-    GAP = 8
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        self._position_next_to_parent()
-        # Qt may finish native popup placement after showEvent returns.
-        QTimer.singleShot(0, self._position_next_to_parent)
-
-    def _position_next_to_parent(self):
-        _native_style.position_shield_menu(self)
-
-
 class BrowserUIMixin:
     """
     UI components for DarkelfBrowser.
@@ -170,104 +106,42 @@ class BrowserUIMixin:
         _native_style.style_0(self.addr, c, c)
 
     def show_page_context_menu(self, view, pos):
-
         menu = self.create_darkelf_menu()
-
-        #
-        # Navigation
-        #
-
-        act = menu.addAction(
-            make_nav_arrow_icon("left", self.accent_color, 18),
-            "Back",
+        actions = _native_style.build_context_actions(
+            menu,
+            0,
+            self.accent_color,
+            (view.history().canGoBack(), view.history().canGoForward(), True, True, True, True, True, True),
         )
-        act.setEnabled(view.history().canGoBack())
-        act.triggered.connect(view.back)
-
-        act = menu.addAction(
-            make_nav_arrow_icon("right", self.accent_color, 18),
-            "Forward",
-        )
-        act.setEnabled(view.history().canGoForward())
-        act.triggered.connect(view.forward)
-
-        menu.addAction(
-            make_reload_icon(self.accent_color, 18),
-            "Reload",
+        callbacks = (
+            view.back,
+            view.forward,
             view.reload,
-        )
-
-        menu.section()
-
-        menu.addAction(
-            make_find_icon(self.accent_color, 18),
-            "Find in Page",
             self.show_find_bar,
-        )
-
-        menu.addAction(
-            make_bookmark_icon(self.accent_color, 18),
-            "Bookmark Page",
             self.bookmark_current_page,
-        )
-
-        menu.section()
-
-        menu.addSeparator()
-
-        copy_action = menu.addAction(make_copy_icon(self.accent_color, 18), "Copy")
-
-        copy_action.triggered.connect(lambda: QApplication.clipboard().setText(view.selectedText()))
-
-        paste_action = menu.addAction(make_paste_icon(self.accent_color, 18), "Paste")
-
-        paste_action.triggered.connect(lambda: view.page().triggerAction(QWebEnginePage.Paste))
-
-        menu.addSeparator()
-
-        self.view_source_action = menu.addAction(
-            make_source_icon(self.accent_color, 18),
-            "View Source",
+            lambda: QApplication.clipboard().setText(view.selectedText()),
+            lambda: view.page().triggerAction(QWebEnginePage.Paste),
             lambda: self.open_source(view.url().toString()),
         )
-
+        for action, callback in zip(actions, callbacks, strict=True):
+            action.triggered.connect(callback)
+        self.view_source_action = actions[-1]
         menu.exec(view.mapToGlobal(pos))
 
     def show_urlbar_context_menu(self, pos):
-
         menu = self.create_darkelf_menu()
-
-        menu.addAction(
-            make_nav_arrow_icon("left", self.accent_color, 18),
-            "Undo",
-            self.addr.undo,
-        ).setEnabled(self.addr.isUndoAvailable())
-
-        menu.addAction(
-            make_nav_arrow_icon("right", self.accent_color, 18),
-            "Redo",
-            self.addr.redo,
-        ).setEnabled(self.addr.isRedoAvailable())
-
-        menu.section()
-
-        menu.addAction(make_cut_icon(self.accent_color, 18), "Cut", self.addr.cut).setEnabled(self.addr.hasSelectedText())
-
-        menu.addAction(make_copy_icon(self.accent_color, 18), "Copy", self.addr.copy).setEnabled(self.addr.hasSelectedText())
-
-        menu.addAction(make_paste_icon(self.accent_color, 18), "Paste", self.addr.paste)
-
-        menu.addAction(make_delete_icon(self.accent_color, 18), "Delete", self.addr.del_)
-
-        menu.section()
-
-        menu.addAction(
-            make_select_all_icon(self.accent_color, 18),
-            "Select All",
-            self.addr.selectAll,
+        address = self.addr
+        selected = address.hasSelectedText()
+        actions = _native_style.build_context_actions(
+            menu,
+            1,
+            self.accent_color,
+            (address.isUndoAvailable(), address.isRedoAvailable(), selected, selected, True, True, True),
         )
-
-        menu.exec(self.addr.mapToGlobal(pos))
+        callbacks = (address.undo, address.redo, address.cut, address.copy, address.paste, address.del_, address.selectAll)
+        for action, callback in zip(actions, callbacks, strict=True):
+            action.triggered.connect(callback)
+        menu.exec(address.mapToGlobal(pos))
 
     # Toolbar
 
@@ -286,285 +160,69 @@ class BrowserUIMixin:
                 view.reload()
 
     def _populate_script_shield(self, menu):
-        menu.clear()
         interceptor = getattr(self.shared_profile, "_darkelf_interceptor", None)
         shield = getattr(interceptor, "script_shield", None)
         if shield is None:
-            menu.addAction("Unavailable").setEnabled(False)
+            _native_style.build_script_shield_actions(menu, False)
             return
-        for mode, label in (("standard", "Standard"), ("enhanced", "Enhanced"), ("strict", "Strict (network only)")):
-            action = menu.addAction(label)
-            action.setCheckable(True)
-            action.setChecked(shield.mode == mode)
-            action.triggered.connect(lambda checked=False, m=mode: (shield.set_mode(m), self._reload_script_shield_tabs()))
-        menu.addSeparator()
         view = self.current_view()
         url = view.url() if view else None
         host = url.host().lower() if url and url.scheme() in ("http", "https") else ""
-        menu.addAction(host or "No website selected").setEnabled(False)
-        if host and shield.mode != "standard" and shield.permission(host) == "blocked":
-            menu.addAction("External scripts blocked — video may not play").setEnabled(False)
-        if not self.java_action.isChecked():
-            enable = menu.addAction("Enable global JavaScript")
-            enable.triggered.connect(lambda: self.java_action.trigger())
-        if shield.mode == "standard":
-            menu.addAction("Site rules paused in Standard mode").setEnabled(False)
-        if host and shield.mode != "standard":
-            for permission, label in (
-                ("default", "Use global mode / reset site"),
-                ("temporary", "Trust for session (allow scripts)"),
-                ("trusted", "Trust permanently (allow scripts)"),
-                ("blocked", "Block external scripts (may break video)"),
-            ):
-                action = menu.addAction(label)
-                action.setCheckable(True)
-                action.setChecked(shield.permission(host) == permission)
+        mode = shield.mode
+        permission = shield.permission(host) if host and mode != "standard" else ""
+        actions = _native_style.build_script_shield_actions(
+            menu,
+            True,
+            mode,
+            host,
+            permission or "",
+            self.java_action.isChecked(),
+        )
+        for action, value in zip(actions[:3], ("standard", "enhanced", "strict"), strict=True):
+            action.triggered.connect(lambda checked=False, m=value: (shield.set_mode(m), self._reload_script_shield_tabs()))
+        if actions[3] is not None:
+            actions[3].triggered.connect(lambda: self.java_action.trigger())
+        for action, value in zip(actions[4:], ("default", "temporary", "trusted", "blocked"), strict=True):
+            if action is not None:
                 action.triggered.connect(
-                    lambda checked=False, h=host, p=permission: (
+                    lambda checked=False, h=host, p=value: (
                         shield.set_permission(h, p),
                         self._reload_script_shield_tabs(),
                     )
                 )
 
     def _make_toolbar(self):
-
-        tb = QToolBar()
-        from .native_qt import configure_toolbar
-
-        configure_toolbar(tb)
-
-        self.menu_btn = QToolButton()
-
-        self.menu_btn.setText("≡")
-        self.menu_btn.setFixedSize(40, 40)
-
-        _native_style.style_1(self.menu_btn, self.accent_color)
-
-        self.menu_btn.setPopupMode(QToolButton.InstantPopup)
-
-        menu = _AlignedToolbarMenu(self, self.menu_btn)
-        menu.setObjectName("darkelfToolbarMenu")
-        menu._left_submenu_style = _LeftSubmenuStyle()
-        menu._left_submenu_style.setParent(menu)
-        menu.setStyle(menu._left_submenu_style)
-
-        menu.setAttribute(Qt.WA_TranslucentBackground)
-
-        menu.setStyleSheet(
-            """
-        QMenu {
-            background: rgba(11,15,20,248);
-            border: 1px solid #A855F7;
-            border-radius: 14px;
-            padding: 8px;
-        }
-
-        QMenu::item {
-            color: white;
-            font-size: 14px;
-            padding: 11px 30px 11px 15px;
-            margin: 2px;
-            border-radius: 10px;
-        }
-
-        QMenu::item:selected {
-            background: rgba(168,85,247,0.20);
-            border: 1px solid #A855F7;
-            color: white;
-        }
-
-        QMenu#darkelfToolbarMenu::right-arrow {
-            image: none;
-            width: 1px;
-            height: 1px;
-            background: transparent;
-            border: none;
-        }
-
-        QMenu::separator {
-            height: 1px;
-            background: #222;
-            margin: 6px 8px;
-        }
-        """.replace(
-                "rgba(168,85,247,0.20)",
-                f"rgba({QColor(self.accent_color).red()},{QColor(self.accent_color).green()},"
-                f"{QColor(self.accent_color).blue()},0.20)",
-            ).replace("#A855F7", self.accent_color)
-        )
-
-        bookmark_action = menu.addAction(make_bookmark_icon(self.accent_color, 20), "Bookmarks")
-
-        find_action = menu.addAction(make_find_icon(self.accent_color, 20), "Find")
-
-        bookmark_action.triggered.connect(self.show_bookmark_manager)
-
-        self.bookmark_action = bookmark_action
-        self.find_action = find_action
-
-        find_action.triggered.connect(self.show_find_bar)
-
-        menu.addSeparator()
-
-        js_action = menu.addAction(make_java_icon(self.accent_color, 16), "JavaScript")
-
-        developer_action = menu.addAction(
-            make_inspector_icon(self.accent_color, 20),
-            "Darkelf Inspector",
-        )
-
-        self.developer_action = developer_action
-
-        developer_action.triggered.connect(self.show_darkelf_inspector)
-
-        js_action.triggered.connect(lambda: self.java_action.trigger())
-        shield_menu = _SpacedScriptShieldMenu("Script Shield", menu)
-        self._script_shield_menu = shield_menu
-        shield_menu.setAttribute(Qt.WA_TranslucentBackground, True)
-        shield_menu.setStyleSheet(menu.styleSheet())
-        shield_menu.setIcon(make_nav_arrow_icon("left", self.accent_color, 20))
-        menu.addMenu(shield_menu)
-        shield_menu.aboutToShow.connect(lambda: self._populate_script_shield(shield_menu))
-
-        menu.addSeparator()
-
-        self.color_btn = QToolButton()
-        self.color_btn.setMenu(create_color_palette_menu(self, self.set_accent_color))
-        self.color_btn.setPopupMode(QToolButton.InstantPopup)
-
-        def show_palette():
-            pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
-
-            self.color_btn.menu().exec(pos)
-
-        menu.addSeparator()
-
-        nuke_action = menu.addAction(make_nuke_icon(self.accent_color, 22), "Nuke Browser")
-
-        nuke_action.triggered.connect(self.nuke_all_data)
-
-        self.js_menu_action = js_action
-        self.nuke_menu_action = nuke_action
-
-        self.menu_btn.setMenu(menu)
-
-        c = self.accent_color
-
-        self.back_action = QAction(make_nav_arrow_icon("left", c, 22), "Back", self)
-        self.fwd_action = QAction(make_nav_arrow_icon("right", c, 22), "Forward", self)
-        self.reload_action = QAction(make_reload_icon(c, 22), "Reload", self)
-
-        # update toolbar icons
-        self.back_action.setIcon(make_nav_arrow_icon("left", c, 22))
-        self.fwd_action.setIcon(make_nav_arrow_icon("right", c, 22))
-        self.reload_action.setIcon(make_reload_icon(c, 22))
-
-        # update menu icons
-
-        if hasattr(self, "bookmark_action"):
-            self.bookmark_action.setIcon(make_bookmark_icon(c, 20))
-
-        if hasattr(self, "find_action"):
-            self.find_action.setIcon(make_find_icon(c, 20))
-
-        if hasattr(self, "js_menu_action"):
-            self.js_menu_action.setIcon(make_java_icon(c, 16))
-
-        if hasattr(self, "developer_action"):
-            self.developer_action.setIcon(make_inspector_icon(c, 20))
-
-        if hasattr(self, "nuke_menu_action"):
-            self.nuke_menu_action.setIcon(make_nuke_icon(c, 22))
-
-        if hasattr(self, "view_source_action"):
-            self.view_source_action.setIcon(make_source_icon(c, 18))
-
-        if hasattr(self, "settings_action"):
-            self.settings_action.setIcon(make_settings_icon(c, 18))
-
-        self.java_action = QAction(make_java_icon(self.accent_color, 22), "JavaScript", self)
-
-        self.nuke_action = QAction(make_nuke_icon(self.accent_color, 22), "Nuke", self)
-
-        self.nuke_action.triggered.connect(self.nuke_all_data)
-
-        menu.addSeparator()
-
-        self.settings_action = menu.addAction(
-            make_settings_icon(self.accent_color, 18),
-            "Settings",
-        )
-
-        self.settings_action.triggered.connect(self.show_settings_dialog)
-
-        self.back_action.triggered.connect(self.go_back)
-        self.fwd_action.triggered.connect(self.go_fwd)
-        self.reload_action.triggered.connect(self.reload)
-
-        tb.addAction(self.back_action)
-        tb.addAction(self.fwd_action)
-        tb.addAction(self.reload_action)
-
-        tb.addSeparator()
-        self.addr = QLineEdit()
-        self.addr.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.addr.customContextMenuRequested.connect(self.show_urlbar_context_menu)
-        self.addr.setPlaceholderText("Search or enter URL")
-        self.addr.returnPressed.connect(self.on_url_entered)
-
-        # ADD LOCK ICON HERE
-        self.lock_action = self.addr.addAction(self.make_outline_lock_icon("#ffffff", 24), QLineEdit.LeadingPosition)
-        self.lock_action.setVisible(False)
-
-        # Clear / X button — thin white X, no circle
-        self.clear_action = self.addr.addAction(
+        widgets = _native_style.build_browser_toolbar(
+            self,
+            self.accent_color,
+            self.make_outline_lock_icon("#ffffff", 24),
             self._make_clear_x_icon(),
-            QLineEdit.TrailingPosition,
         )
+        toolbar = widgets.pop("toolbar")
+        for name, widget in widgets.items():
+            setattr(self, name, widget)
 
-        self.clear_action.triggered.connect(self.addr.clear)
-
-        # Hide until text exists
-        self.clear_action.setVisible(False)
-
-        # Auto show/hide
-        self.addr.textChanged.connect(lambda text: self.clear_action.setVisible(bool(text)))
-
-        self._update_urlbar_style()
-
-        # ---- Hotkey button ----
-
-        self.hotkey_action = QAction(make_keyboard_icon(self.accent_color, 18), "Hotkeys", self)
-
-        self.java_action.setCheckable(True)
-        self.java_action.setChecked(True)
-        self.java_action.setToolTip("Enable/Disable JavaScript globally")
-
-        tb.addWidget(self.addr)
-
-        # --------------------------------
-        # Bookmark Current Page
-        # --------------------------------
-
-        self.bookmark_btn = QToolButton()
-
-        self.bookmark_btn.setIcon(make_bookmark_icon(self.accent_color, 20))
-
-        self.bookmark_btn.setToolTip("Bookmark Current Page")
-
-        self.bookmark_btn.setCursor(Qt.PointingHandCursor)
-
-        self.bookmark_btn.setFixedSize(36, 36)
-
+        # The Qt bridge owns layout and native-only signals; Python retains
+        # these browser callbacks and the existing color-palette persistence.
+        for action, callback in (
+            (self.bookmark_action, self.show_bookmark_manager),
+            (self.find_action, self.show_find_bar),
+            (self.developer_action, self.show_darkelf_inspector),
+            (self.nuke_menu_action, self.nuke_all_data),
+            (self.nuke_action, self.nuke_all_data),
+            (self.settings_action, self.show_settings_dialog),
+            (self.back_action, self.go_back),
+            (self.fwd_action, self.go_fwd),
+            (self.reload_action, self.reload),
+        ):
+            action.triggered.connect(callback)
+        self.js_menu_action.triggered.connect(lambda: self.java_action.trigger())
+        shield_menu = self._script_shield_menu
+        shield_menu.aboutToShow.connect(lambda: self._populate_script_shield(shield_menu))
+        self.color_btn.setMenu(create_color_palette_menu(self, self.set_accent_color))
+        self.addr.customContextMenuRequested.connect(self.show_urlbar_context_menu)
+        self.addr.returnPressed.connect(self.on_url_entered)
         self.bookmark_btn.clicked.connect(self.bookmark_current_page)
-
-        tb.addWidget(self.bookmark_btn)
-
-        tb.addWidget(self.menu_btn)
-
-        from .native_qt import configure_toolbar_buttons
-
-        configure_toolbar_buttons(tb, self.bookmark_btn, (self.back_action, self.fwd_action, self.reload_action))
 
         def update_js_icon():
             enabled = self.java_action.isChecked()
@@ -574,9 +232,7 @@ class BrowserUIMixin:
             self.toggle_javascript()
 
         self.java_action.triggered.connect(update_js_icon)
-
-        tb.addSeparator()
-        return tb
+        return toolbar
 
     # Toolbar UI Helpers
 
@@ -643,12 +299,10 @@ class BrowserUIMixin:
         # update diamond palette button
         _native_style.style_2(self.color_btn, c)
 
-        if hasattr(self, "menu_btn") and self.menu_btn.menu():
-            _native_style.style_5(self.menu_btn.menu(), c, color.red(), color.green(), color.blue(), c)
-
         shield_menu = getattr(self, "_script_shield_menu", None)
+        if hasattr(self, "menu_btn") and self.menu_btn.menu() and shield_menu is not None:
+            _native_style.style_toolbar_menu(self.menu_btn.menu(), shield_menu, c)
         if shield_menu is not None:
-            shield_menu.setStyleSheet(self.menu_btn.menu().styleSheet())
             shield_menu.setIcon(make_nav_arrow_icon("left", c, 20))
             shield_menu.menuAction().setIcon(shield_menu.icon())
 
@@ -696,6 +350,7 @@ class BrowserUIMixin:
 
         if hasattr(self, "plus_btn"):
             from .native_qt import style_plus
+
             style_plus(self.plus_btn, c)
 
         for i in range(self.tabs.count()):
@@ -742,6 +397,7 @@ class BrowserUIMixin:
     def _set_tab_style(self):
         if hasattr(self, "tabs"):
             from .native_qt import style_tabs
+
             style_tabs(self.tabs, self.accent_color)
 
     # ------------------------------------------------

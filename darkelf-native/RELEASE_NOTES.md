@@ -1,3 +1,7 @@
+# Darkelf Native 6.0.6
+
+- Shares Rust navigation, shortcut, tab and browser service logic with the standalone ABI.
+
 # Darkelf Native 6.0.5
 
 - Added native keyboard shortcut recognition.

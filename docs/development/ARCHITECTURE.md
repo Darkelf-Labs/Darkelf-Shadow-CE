@@ -76,3 +76,7 @@ duplicate suppression and browser action execution.
 
 The native Qt bridge and custom Chromium runtime remain separate
 from the Rust shortcut implementation.
+
+## Shadow 8.0.0
+
+See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.
