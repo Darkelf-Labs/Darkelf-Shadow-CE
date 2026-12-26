@@ -24,4 +24,4 @@ Python syntax and shell syntax checked in Linux. Native Objective-C++/Qt compila
 
 ## Archived release script
 
-[Release build script](../../scripts/release/archive/release-darkelf-shadow-7.5.8-custom-qt6121-native601.sh)
+[Release build script](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/blob/d458141cc6717daf369f3b026dd07901c78067d6/scripts/release/archive/release-darkelf-shadow-7.5.8-custom-qt6121-native601.sh)

@@ -12,7 +12,7 @@ Central documentation index for Darkelf Shadow CE.
 ## Build documentation
 
 - [Current release scripts](../scripts/release/)
-- [Archived release scripts](../scripts/release/archive/)
+- [Historical 7.5.x build scripts](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/tree/d458141cc6717daf369f3b026dd07901c78067d6/scripts/release/)
 
 - [BUILD 8.0.0](builds/BUILD-8.0.0.md)
 - [BUILD 7.5.12](builds/BUILD-7.5.12.md)
