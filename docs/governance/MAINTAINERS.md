@@ -63,12 +63,12 @@ access continuity.
 ## Supporting Documentation
 
 - [Project governance](GOVERNANCE.md)
-- [Contribution guidelines](CONTRIBUTING.md)
-- [Software architecture](ARCHITECTURE.md)
-- [Security policy](SECURITY.md)
-- [Security requirements](SECURITY-REQUIREMENTS.md)
-- [Security assurance](SECURITY-ASSURANCE.md)
-- [Release authentication](RELEASE-SIGNING.md)
+- [Contribution guidelines](../../CONTRIBUTING.md)
+- [Software architecture](../development/ARCHITECTURE.md)
+- [Security policy](../../SECURITY.md)
+- [Security requirements](../security/SECURITY-REQUIREMENTS.md)
+- [Security assurance](../security/SECURITY-ASSURANCE.md)
+- [Release authentication](../security/RELEASE-SIGNING.md)
 
 ## OpenSSF Best Practices
 

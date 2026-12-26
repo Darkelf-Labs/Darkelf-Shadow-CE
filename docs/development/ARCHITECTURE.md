@@ -50,7 +50,7 @@ appropriate validation.
 Upstream Qt, Chromium and Rust dependencies remain
 part of the project's security maintenance scope.
 
-See SECURITY-REQUIREMENTS.md and SECURITY-ASSURANCE.md.
+See [Security requirements](../security/SECURITY-REQUIREMENTS.md) and [Security assurance](../security/SECURITY-ASSURANCE.md).
 
 ## Native architecture in 7.5.11
 

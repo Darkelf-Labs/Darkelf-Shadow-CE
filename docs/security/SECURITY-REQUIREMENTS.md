@@ -32,7 +32,7 @@ Security maintenance includes relevant Python, Rust,
 Qt and Chromium dependencies.
 
 Vulnerabilities should be reported according to
-SECURITY.md.
+[SECURITY.md](../../SECURITY.md).
 
 ## Native policy integration
 

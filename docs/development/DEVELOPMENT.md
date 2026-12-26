@@ -8,7 +8,7 @@
 - Compatible Qt dependencies.
 - Platform-native compiler and build tools.
 
-Consult BUILD-7.5.12.md and the current pyproject.toml
+Consult [BUILD-7.5.12.md](../builds/BUILD-7.5.12.md) and the current pyproject.toml
 and workflow definitions for version requirements.
 
 ## Source setup
@@ -44,4 +44,4 @@ After installing compatible dependencies:
 Use the GitHub Actions workflows as the reference
 for platform-specific automated build and test steps.
 
-See TESTING.md and CONTRIBUTING.md.
+See [Testing](TESTING.md) and [Contributing](../../CONTRIBUTING.md).

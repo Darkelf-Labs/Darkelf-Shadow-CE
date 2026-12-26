@@ -54,7 +54,7 @@ jobs:
           allowed_docs = {
               b"README.md",
               b"CONTRIBUTING.md",
-              b"CODE_REVIEW.md",
+              b"docs/governance/CODE_REVIEW.md",
           }
           docs_only = (
               result.returncode == 0

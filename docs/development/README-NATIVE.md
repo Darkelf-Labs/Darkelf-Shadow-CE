@@ -6,7 +6,7 @@
 - Qt bridge: 1.0.0
 - Qt and PySide6: 6.12.1
 
-See [BUILD-7.5.12.md](BUILD-7.5.12.md) for current build requirements.
+See [BUILD-7.5.12.md](../builds/BUILD-7.5.12.md) for current build requirements.
 
 ## Historical development and migration notes
 

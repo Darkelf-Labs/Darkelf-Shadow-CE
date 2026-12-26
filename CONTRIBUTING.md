@@ -55,7 +55,7 @@ without installing Gerrit.
 
 Review procedures, security requirements, acceptance
 criteria and review recommendations are documented in
-the [Code Review Policy](CODE_REVIEW.md).
+the [Code Review Policy](docs/governance/CODE_REVIEW.md).
 
 AI-assisted reviews are advisory and do not constitute
 independent human approval.
@@ -85,24 +85,24 @@ Major new functionality must include applicable
 automated tests. Bug fixes should include regression
 tests wherever practical.
 
-See [Testing Policy](TESTING.md).
+See [Testing Policy](docs/development/TESTING.md).
 
 Future non-trivial code contributions must include
 a Developer Certificate of Origin sign-off:
 
     git commit -s
 
-Review [DCO](DCO.md) before signing off.
+Review [DCO](docs/governance/DCO.md) before signing off.
 
 Additional project policies:
 
-- [Governance](GOVERNANCE.md)
+- [Governance](docs/governance/GOVERNANCE.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Maintainers](MAINTAINERS.md)
-- [Development Setup](DEVELOPMENT.md)
-- [Roadmap](ROADMAP.md)
-- [Architecture](ARCHITECTURE.md)
-- [Security Requirements](SECURITY-REQUIREMENTS.md)
-- [Security Assurance](SECURITY-ASSURANCE.md)
-- [Release Signing](RELEASE-SIGNING.md)
+- [Maintainers](docs/governance/MAINTAINERS.md)
+- [Development Setup](docs/development/DEVELOPMENT.md)
+- [Roadmap](docs/governance/ROADMAP.md)
+- [Architecture](docs/development/ARCHITECTURE.md)
+- [Security Requirements](docs/security/SECURITY-REQUIREMENTS.md)
+- [Security Assurance](docs/security/SECURITY-ASSURANCE.md)
+- [Release Signing](docs/security/RELEASE-SIGNING.md)
 - [Support](SUPPORT.md)

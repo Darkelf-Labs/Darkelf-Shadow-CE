@@ -39,7 +39,7 @@ successfully before ordinary pull request merges.
 Failures must be investigated rather than hidden
 or represented as successful tests.
 
-See CONTRIBUTING.md for contribution requirements.
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for contribution requirements.
 
 ## Native 6.0.4 regression coverage
 
