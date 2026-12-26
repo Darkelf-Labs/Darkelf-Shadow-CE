@@ -65,3 +65,14 @@ provide native Qt and macOS interface integration.
 
 The native filtering extension is separate from the
 custom Chromium engine.
+
+## Native architecture in 7.5.12
+
+Darkelf Native 6.0.5 adds a native keyboard shortcut registry
+and shortcut recognition engine.
+
+Python retains Qt event integration, focus restoration, event dispatch,
+duplicate suppression and browser action execution.
+
+The native Qt bridge and custom Chromium runtime remain separate
+from the Rust shortcut implementation.

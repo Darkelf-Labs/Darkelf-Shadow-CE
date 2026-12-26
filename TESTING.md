@@ -49,3 +49,14 @@ integrity verification.
 
 Run native smoke tests under normal and optimized Python.
 Required CI checks remain mandatory.
+
+## Native 6.0.5 regression coverage
+
+Validate native shortcut recognition, modifier matching,
+duplicate dispatch prevention and Qt focus restoration.
+
+Manually test shortcuts at startup, on ordinary webpages, on YouTube,
+after tab switching and after minimizing and restoring the browser.
+
+Verify Inspector layout, Help, shortcut testing and accent synchronization.
+Retain all existing native filtering and security regression tests.

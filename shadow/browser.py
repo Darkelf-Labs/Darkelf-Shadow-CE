@@ -21,6 +21,7 @@ from urllib.parse import (
 )
 
 from darkelf_native import NativeBookmarks, navigation_target
+from darkelf_native import NativeShortcutEngine
 from shiboken6 import isValid
 
 # --- Qt Core ---
@@ -367,23 +368,127 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
         apply_rounded_window_mask(self, radius)
         self._shadow_mask_geometry = geometry
 
+
     def showEvent(self, event):
         super().showEvent(event)
-        # The native macOS window may not exist during __init__/initial resize.
-        # Apply the mask after the first show, once its geometry is established.
-        QTimer.singleShot(0, self._update_rounded_window_mask)
+
+        QTimer.singleShot(
+            0, self._update_rounded_window_mask
+        )
+
+        QTimer.singleShot(
+            0, self._restore_browser_keyboard_focus
+        )
+
+    def _restore_browser_keyboard_focus(self):
+        if not isValid(self):
+            return
+
+        if not self.isVisible() or self.isMinimized():
+            return
+
+        if not self.isActiveWindow():
+            return
+
+        focused = QApplication.focusWidget()
+
+        # Never steal focus from an active browser control.
+        if focused is not None and isValid(focused):
+            if focused is not self and self.isAncestorOf(focused):
+                return
+
+        view = self.current_view()
+
+        if view is None or not isValid(view):
+            return
+
+        # Refresh filters for the current renderer widget.
+        view.installEventFilter(self)
+
+        proxy = view.focusProxy()
+
+        if proxy is not None and isValid(proxy):
+            proxy.installEventFilter(self)
+
+        for child in view.findChildren(QWidget):
+            if isValid(child):
+                child.installEventFilter(self)
+
+        view.setFocus(Qt.OtherFocusReason)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._update_rounded_window_mask()
 
+
+
     def changeEvent(self, event):
         super().changeEvent(event)
+
         if event.type() == QEvent.WindowStateChange:
             titlebar = self.menuWidget()
+
             if isinstance(titlebar, ShadowTitleBar):
-                titlebar.setVisible(not self.isFullScreen())
-            QTimer.singleShot(0, self._update_rounded_window_mask)
+                titlebar.setVisible(
+                    not self.isFullScreen()
+                )
+
+            QTimer.singleShot(
+                0, self._update_rounded_window_mask
+            )
+
+            if self.isMinimized():
+                self._restore_from_dock_pending = True
+                self._shortcut_dispatch = None
+
+            elif event.oldState() & Qt.WindowMinimized:
+                self._restore_from_dock_pending = True
+
+                QTimer.singleShot(
+                    0, self._restore_dock_keyboard_focus
+                )
+
+        elif event.type() == QEvent.ActivationChange:
+            self._shortcut_dispatch = None
+
+            if self.isActiveWindow():
+                if getattr(
+                    self, "_restore_from_dock_pending", False
+                ):
+                    QTimer.singleShot(
+                        0, self._restore_dock_keyboard_focus
+                    )
+                else:
+                    QTimer.singleShot(
+                        0, self._restore_browser_keyboard_focus
+                    )
+
+    def _restore_dock_keyboard_focus(self):
+        if not isValid(self):
+            return
+
+        if not getattr(
+            self, "_restore_from_dock_pending", False
+        ):
+            return
+
+        if not self.isVisible() or self.isMinimized():
+            return
+
+        if not self.isActiveWindow():
+            return
+
+        self._restore_from_dock_pending = False
+        self._shortcut_dispatch = None
+
+        engine = getattr(self, "_native_shortcuts", None)
+
+        if engine is not None:
+            engine.reset()
+
+        # Use the same reliable focus target as startup.
+        if isValid(self.addr):
+            self.addr.setFocus(Qt.OtherFocusReason)
 
     def eventFilter(self, obj, event):
         if isinstance(obj, QWebEngineView) and isValid(obj):
@@ -392,216 +497,102 @@ class DarkelfBrowser(BrowserUIMixin, BrowserFeaturesMixin, QMainWindow):
             elif event.type() in (QEvent.Leave, QEvent.Hide):
                 self._hide_link_preview(obj)
 
-        if QApplication.activeWindow() is not self:
+
+        event_type = event.type()
+
+        if event_type == QEvent.WindowDeactivate:
+            self._shortcut_dispatch = None
             return super().eventFilter(obj, event)
 
-        if event.type() == QEvent.ShortcutOverride:
-            key = event.key()
-            mods = event.modifiers()
+        if QApplication.activeWindow() is not self:
+            self._shortcut_dispatch = None
+            return super().eventFilter(obj, event)
 
-            ctrl = bool(mods & Qt.ControlModifier)
-            meta = bool(mods & Qt.MetaModifier)
-            shift = bool(mods & Qt.ShiftModifier)
-            alt = bool(mods & Qt.AltModifier)
+        if event_type not in (
+            QEvent.ShortcutOverride,
+            QEvent.KeyPress,
+            QEvent.KeyRelease,
+        ):
+            return super().eventFilter(obj, event)
 
-            # On this macOS/Qt build Command is arriving as
-            # ControlModifier, so support both.
-            primary = ctrl or meta
+        engine = getattr(self, "_native_shortcuts", None)
 
-            # New Tab
-            if primary and key == Qt.Key_T:
-                self._cmd_t_handled_override = True
-                self.new_tab()
+        if engine is None:
+            engine = NativeShortcutEngine()
+            self._native_shortcuts = engine
+
+        key = int(event.key())
+        modifiers = event.modifiers().value
+        signature = (key, modifiers)
+
+        if event_type == QEvent.KeyRelease:
+            pending = getattr(
+                self, "_shortcut_dispatch", None
+            )
+
+            if pending is not None and pending[0] == key:
+                self._shortcut_dispatch = None
+
+            return super().eventFilter(obj, event)
+
+        if event_type == QEvent.KeyPress:
+            pending = getattr(
+                self, "_shortcut_dispatch", None
+            )
+
+            self._shortcut_dispatch = None
+
+            if pending == signature:
                 event.accept()
                 return True
 
-            # Close Tab
-            if primary and key == Qt.Key_W:
-                self._cmd_w_handled_override = True
-                self.close_tab(self.tabs.currentIndex())
-                event.accept()
-                return True
+        action = engine.match_key(
+            key,
+            modifiers,
+            event.text(),
+            self.addr.hasFocus(),
+        )
 
-            # Reload
-            if primary and key == Qt.Key_R:
-                self.reload_page()
-                event.accept()
-                return True
+        if action is None:
+            if event_type == QEvent.ShortcutOverride:
+                self._shortcut_dispatch = None
 
-            # Find
-            if primary and key == Qt.Key_F:
-                self.show_find_bar()
-                event.accept()
-                return True
+            return super().eventFilter(obj, event)
 
-            # Find Next / Previous
-            if primary and key == Qt.Key_G:
-                if shift:
-                    self.find_previous()
-                else:
-                    self.find_next()
+        if event.isAutoRepeat() and action in (
+            "new_tab",
+            "close_tab",
+            "take_snapshot",
+            "toggle_fullscreen",
+        ):
+            event.accept()
+            return True
 
-                event.accept()
-                return True
+        if event_type == QEvent.ShortcutOverride:
+            self._shortcut_dispatch = signature
 
-            # Focus URL Bar
-            if primary and key == Qt.Key_L:
-                self.addr.setFocus()
-                self.addr.selectAll()
-                event.accept()
-                return True
+        event.accept()
 
-            # Zoom In
-            if primary and key in (Qt.Key_Equal, Qt.Key_Plus):
-                self.zoom_in()
-                event.accept()
-                return True
+        if action == "close_tab":
+            self.close_tab(self.tabs.currentIndex())
 
-            # Zoom Out
-            if primary and key == Qt.Key_Minus:
-                self.zoom_out()
-                event.accept()
-                return True
+        elif action == "focus_address":
+            self.addr.setFocus()
+            self.addr.selectAll()
 
-            # Reset Zoom
-            if primary and key == Qt.Key_0:
-                self.reset_zoom()
-                event.accept()
-                return True
+        elif action == "focus_page":
+            view = self.current_view()
 
-            # Snapshot - Cmd/Ctrl + Shift + S
-            if primary and shift and key == Qt.Key_S:
-                self.take_snapshot()
-                event.accept()
-                return True
+            if view:
+                view.setFocus()
 
-            # Fullscreen
-            if key == Qt.Key_F11:
-                self.toggle_fullscreen()
-                event.accept()
-                return True
+        else:
+            callback = getattr(self, action, None)
 
-            if alt and key in (Qt.Key_Return, Qt.Key_Enter):
-                self.toggle_fullscreen()
-                event.accept()
-                return True
+            if callable(callback):
+                callback()
 
-        # ==================================================
-        # NORMAL KEY PRESS PATH
-        # Keep this because URL bar / other Qt widgets
-        # deliver normal KeyPress events.
-        # ==================================================
-        if event.type() == QEvent.KeyPress:
-            key = event.key()
-            mods = event.modifiers()
-            text = event.text()
-
-            ctrl = bool(mods & Qt.ControlModifier)
-            meta = bool(mods & Qt.MetaModifier)
-            shift = bool(mods & Qt.ShiftModifier)
-            alt = bool(mods & Qt.AltModifier)
-
-            primary = ctrl or meta
-
-            # New Tab
-            if primary and key == Qt.Key_T:
-                if self._cmd_t_handled_override:
-                    # ShortcutOverride already created this tab.
-                    # Consume the duplicate KeyPress only.
-                    self._cmd_t_handled_override = False
-                    return True
-
-                self.new_tab()
-                return True
-
-            # Close Tab
-            if primary and key == Qt.Key_W:
-                if self._cmd_w_handled_override:
-                    # ShortcutOverride already closed the tab.
-                    # Consume the duplicate KeyPress.
-                    self._cmd_w_handled_override = False
-                    return True
-
-                self.close_tab(self.tabs.currentIndex())
-                return True
-
-            # Reload
-            if primary and key == Qt.Key_R:
-                self.reload_page()
-                return True
-
-            # Find
-            if primary and key == Qt.Key_F:
-                self.show_find_bar()
-                return True
-
-            # Find Next / Previous
-            if primary and key == Qt.Key_G:
-                if shift:
-                    self.find_previous()
-                else:
-                    self.find_next()
-                return True
-
-            # URL Bar
-            if primary and key == Qt.Key_L:
-                self.addr.setFocus()
-                self.addr.selectAll()
-                return True
-
-            # Escape URL bar back to webpage
-            if key == Qt.Key_Escape and self.addr.hasFocus():
-                v = self.current_view()
-                if v:
-                    v.setFocus()
-                return True
-
-            # Tab switching
-            if ctrl and key == Qt.Key_Tab:
-                if shift:
-                    self.prev_tab()
-                else:
-                    self.next_tab()
-                return True
-
-            if ctrl and key == Qt.Key_PageDown:
-                self.next_tab()
-                return True
-
-            if ctrl and key == Qt.Key_PageUp:
-                self.prev_tab()
-                return True
-
-            # Zoom In
-            if primary and (key in (Qt.Key_Plus, Qt.Key_Equal) or text in ("+", "=")):
-                self.zoom_in()
-                return True
-
-            # Zoom Out
-            if primary and (key == Qt.Key_Minus or text == "-"):
-                self.zoom_out()
-                return True
-
-            # Reset Zoom
-            if primary and (key == Qt.Key_0 or text == "0"):
-                self.reset_zoom()
-                return True
-
-            # Snapshot
-            if primary and shift and key == Qt.Key_S:
-                self.take_snapshot()
-                return True
-
-            # Fullscreen
-            if key == Qt.Key_F11:
-                self.toggle_fullscreen()
-                return True
-
-            if alt and key in (Qt.Key_Return, Qt.Key_Enter):
-                self.toggle_fullscreen()
-                return True
-
-        return super().eventFilter(obj, event)
+        return True
 
     def make_outline_lock_icon(self, color="#ffffff", size=24):
         pix = QPixmap(size, size)

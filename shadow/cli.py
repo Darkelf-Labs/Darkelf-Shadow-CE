@@ -230,6 +230,17 @@ def main():
 
     install_application_menu(browser)
 
+
+    from PySide6.QtCore import QTimer
+
+    def restore_startup_focus():
+        if browser.isVisible() and not browser.isMinimized():
+            browser.activateWindow()
+            browser.addr.setFocus()
+            browser.addr.selectAll()
+
+    QTimer.singleShot(0, restore_startup_focus)
+
     return app.exec()
 
 

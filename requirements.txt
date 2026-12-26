@@ -1,2 +1,2 @@
 PySide6==6.12.1
-darkelf-native==6.0.4
+darkelf-native==6.0.5

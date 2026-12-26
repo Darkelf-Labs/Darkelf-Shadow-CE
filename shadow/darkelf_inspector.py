@@ -5,8 +5,11 @@ from .native_qt import apply_native_sheet as _native_sheet
 # darkelf_console.py
 
 import math
+import sys
 from darkelf_native import (
     NativeCommandHistory,
+    shortcut_registry,
+    NativeShortcutEngine,
     NativeInspectorHistory,
     NativeNetworkCounts,
     inspector_log_line,
@@ -17,11 +20,12 @@ import time
 import traceback
 from datetime import datetime
 
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Qt, Signal, QTimer, QEvent
 from PySide6.QtGui import (
     QColor,
     QFont,
     QKeyEvent,
+    QKeySequence,
     QTextCursor,
 )
 from PySide6.QtWidgets import (
@@ -30,6 +34,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QGridLayout,
     QSplitter,
+    QScrollArea,
     QTabWidget,
     QPlainTextEdit,
     QLineEdit,
@@ -212,6 +217,71 @@ class InputLine(QLineEdit):
 # ------------------------------------------------------------
 # Main Darkelf Inspector
 # ------------------------------------------------------------
+
+
+class ShortcutTestField(QLineEdit):
+    tested = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        self._engine = NativeShortcutEngine()
+
+        self.setReadOnly(True)
+        self.setMinimumHeight(44)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setPlaceholderText("Click here and press a shortcut")
+
+        _native_sheet(
+            self, 23,
+            format(DARKELF_PANEL_2),
+            format(DARKELF_TEXT),
+            format(DARKELF_BORDER),
+            format(FONT_UI),
+            format(DARKELF_ACCENT)
+        )
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ShortcutOverride:
+            event.accept()
+            return True
+
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        key = int(event.key())
+        modifiers = event.modifiers().value
+
+        if key in (
+            int(Qt.Key.Key_Control),
+            int(Qt.Key.Key_Meta),
+            int(Qt.Key.Key_Shift),
+            int(Qt.Key.Key_Alt),
+        ):
+            event.accept()
+            return
+
+        action = self._engine.match_key(
+            key,
+            modifiers,
+            event.text(),
+            False
+        )
+
+        sequence = QKeySequence(key | modifiers)
+        display = sequence.toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
+
+        if not display:
+            display = f"Key {key}"
+
+        self.setText(display)
+        self.tested.emit(display, action or "")
+        event.accept()
+
+    def keyReleaseEvent(self, event):
+        event.accept()
 
 
 class DarkelfInspector(QWidget):
@@ -651,7 +721,6 @@ class DarkelfInspector(QWidget):
             ("Trackers", "ai_trackers"),
             ("Intrusions", "ai_intrusions"),
             ("Fingerprinting", "ai_fingerprint"),
-            ("HTTP Blocks", "ai_blocks"),
             ("Malware", "ai_malware"),
             ("Exploits", "ai_exploits"),
             ("Unique Domains", "ai_domains"),
@@ -660,259 +729,329 @@ class DarkelfInspector(QWidget):
             ("Uptime", "ai_uptime"),
         ]
 
-        index = 0
+        for index, (title, attr) in enumerate(labels):
+            row, col = divmod(index, 3)
+            card, value = create_stat_card(title)
+            setattr(self, attr, value)
 
-        for row in range(4):
-            for col in range(3):
-                title, attr = labels[index]
+            if row == 3:
+                grid.addWidget(card, row, 1 + col * 2, 1, 2)
+            else:
+                grid.addWidget(card, row, col * 2, 1, 2)
 
-                card, value = create_stat_card(title)
-
-                setattr(self, attr, value)
-
-                grid.addWidget(card, row, col)
-
-                index += 1
+        for col in range(6):
+            grid.setColumnStretch(col, 1)
 
         layout.addWidget(dashboard)
         layout.addStretch()
 
+
+    def _card_scroll_layout(
+        self, tab, title, subtitle, columns=2
+    ):
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(12, 10, 12, 10)
+        outer.setSpacing(6)
+
+        outer.addWidget(SectionTitle(title, subtitle))
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+
+        content = QWidget()
+        grid = QGridLayout(content)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
+
+        for col in range(columns):
+            grid.setColumnStretch(col, 1)
+
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
+
+        return grid
+
+
+    def _information_card(self, title):
+        card = DarkelfCard()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(4)
+
+        heading = QLabel(title)
+        heading.setWordWrap(True)
+        heading.setStyleSheet(
+            f"color: {DARKELF_TEXT};"
+            "font-size: 14px;"
+            "font-weight: 600;"
+            "background: transparent;"
+            "border: none;"
+        )
+
+        layout.addWidget(heading)
+
+        return card, layout
+
+    @staticmethod
+    def _shortcut_display_label(value):
+        primary = "⌘" if sys.platform == "darwin" else "Ctrl"
+
+        return (
+            value.replace("Primary", primary)
+            .replace(
+                "Qt Ctrl",
+                "⌘" if sys.platform == "darwin" else "Ctrl"
+            )
+            .replace("Shift", "⇧" if sys.platform == "darwin" else "Shift")
+            .replace("Alt", "⌥" if sys.platform == "darwin" else "Alt")
+        )
+
+
     def _build_shortcuts_tab(self):
-        layout = QVBoxLayout(self.shortcuts_tab)
-        layout.setContentsMargins(10, 10, 10, 10)
+        grid = self._card_scroll_layout(
+            self.shortcuts_tab,
+            "Keyboard Shortcuts",
+            "Native Rust Shortcut Registry",
+            columns=3
+        )
 
-        layout.addWidget(SectionTitle("Keyboard Shortcuts", "Darkelf Shadow Browser Hotkeys"))
+        self._shortcut_key_labels = []
+        categories = {}
 
-        shortcuts = QPlainTextEdit()
-        shortcuts.setReadOnly(True)
+        for category, keys, description in shortcut_registry():
+            if category in ("Snapshots", "Window"):
+                category = "Window & Snapshots"
 
-        shortcuts.setPlainText("""
-    Darkelf Shadow Keyboard Shortcuts
-    ══════════════════════════════════════════════
+            categories.setdefault(category, []).append(
+                (keys, description)
+            )
 
-    Tabs
-    ──────────────────────────────────────────────
+        if sys.platform == "darwin":
+            categories["Application"] = [
+                ("⌘ Q", "Quit"),
+                ("⌘ ,", "Settings"),
+                ("⌘ H", "Hide"),
+                ("⌘ ⌥ H", "Hide others"),
+            ]
 
-    ⌘ T
-        Open New Tab
+        for index, (category, entries) in enumerate(
+            categories.items()
+        ):
+            card, layout = self._information_card(category)
 
-    ⌘ W
-        Close Current Tab
+            for keys, description in entries:
+                entry = QHBoxLayout()
+                entry.setSpacing(5)
 
-    ⌘ Tab
-    ⌘ Page Down
-    ⌥ →
-        Next Tab
+                name = QLabel(description)
+                name.setWordWrap(True)
+                name.setStyleSheet(
+                    f"color: {DARKELF_TEXT};"
+                    "font-size: 11px;"
+                    "font-weight: 400;"
+                    "background: transparent;"
+                    "border: none;"
+                )
 
-    ⌘ Page Up
-    ⌥ ←
-        Previous Tab
+                key = QLabel(
+                    self._shortcut_display_label(keys)
+                )
+                key.setWordWrap(True)
+                key.setAlignment(
+                    Qt.AlignmentFlag.AlignRight |
+                    Qt.AlignmentFlag.AlignVCenter
+                )
 
-    ──────────────────────────────────────────────
+                self._shortcut_key_labels.append(key)
 
-    Navigation
-    ──────────────────────────────────────────────
+                entry.addWidget(name, 3)
+                entry.addWidget(key, 2)
 
-    ⌘ L
-        Focus Address Bar
+                layout.addLayout(entry)
 
-    ⌘ R
-        Reload Current Page
+            layout.addStretch()
 
-    ──────────────────────────────────────────────
+            row, col = divmod(index, 3)
+            grid.addWidget(card, row, col)
 
-    Find
-    ──────────────────────────────────────────────
+        tester_row = (len(categories) + 2) // 3
 
-    ⌘ F
-        Open Find Bar
+        tester_card, tester_layout = self._information_card(
+            "Native Shortcut Tester"
+        )
 
-    ⌘ G
-        Find Next Match
+        instructions = QLabel(
+            "Focus the input and press a browser shortcut."
+        )
+        instructions.setStyleSheet(
+            f"color: {DARKELF_MUTED};"
+            "font-size: 11px;"
+            "font-weight: 400;"
+            "background: transparent;"
+            "border: none;"
+        )
+        instructions.setWordWrap(True)
+        tester_layout.addWidget(instructions)
 
-    ──────────────────────────────────────────────
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
 
-    Zoom
-    ──────────────────────────────────────────────
+        self.shortcut_test_field = ShortcutTestField()
+        self.shortcut_test_field.setMinimumHeight(30)
+        self.shortcut_test_field.setFixedHeight(32)
+        self.shortcut_test_field.setPlaceholderText(
+            "Press a shortcut..."
+        )
 
-    ⌘ +
-        Zoom In
+        controls.addWidget(self.shortcut_test_field, 1)
 
-    ⌘ –
-        Zoom Out
+        self.shortcut_test_status = PillLabel(
+            "READY", self.accent_color
+        )
+        self.shortcut_test_status.setFixedWidth(112)
 
-    ⌘ 0
-        Reset Zoom
+        controls.addWidget(self.shortcut_test_status)
 
-    ──────────────────────────────────────────────
+        self.shortcut_clear_button = QPushButton("Clear")
+        self.shortcut_clear_button.setFixedSize(76, 32)
+        self.shortcut_clear_button.clicked.connect(
+            self._clear_shortcut_test
+        )
 
-    Snapshots
-    ──────────────────────────────────────────────
+        controls.addWidget(self.shortcut_clear_button)
 
-    ⌘ ⇧ S
-        Take Snapshot
+        tester_layout.addLayout(controls)
 
-    ──────────────────────────────────────────────
+        self.shortcut_test_action = QLabel(
+            "Matched action: Waiting for input"
+        )
+        self.shortcut_test_action.setWordWrap(True)
+        self.shortcut_test_action.setStyleSheet(
+            f"color: {DARKELF_MUTED};"
+            "font-size: 11px;"
+            "font-weight: 400;"
+            "background: transparent;"
+            "border: none;"
+        )
 
-    Application
-    ──────────────────────────────────────────────
+        tester_layout.addWidget(self.shortcut_test_action)
 
-    ⌘ Q
-        Quit Darkelf (normal shutdown and session cleanup)
+        self.shortcut_test_field.tested.connect(
+            self._update_shortcut_test
+        )
 
-    Closing the last browser window
-        Normal shutdown and session cleanup
+        grid.addWidget(tester_card, tester_row, 0, 1, 3)
+        grid.setRowStretch(tester_row + 1, 1)
 
-    ──────────────────────────────────────────────
+    def _update_shortcut_test(self, combination, action):
+        if action:
+            self.shortcut_test_action.setText(
+                f"Matched action: {action}"
+            )
+            self.shortcut_test_status.setText("RECOGNIZED")
+            self.shortcut_test_status.setColor(DARKELF_SUCCESS)
+        else:
+            self.shortcut_test_action.setText(
+                "No browser shortcut matched"
+            )
+            self.shortcut_test_status.setText("NOT MATCHED")
+            self.shortcut_test_status.setColor(DARKELF_WARN)
 
-    Window
-    ──────────────────────────────────────────────
 
-    F11
-    ⌥ Return
-    ⌥ Enter
-    ⌘ Return
-        Toggle Fullscreen
+    def _clear_shortcut_test(self):
+        self.shortcut_test_field.clear()
+        self.shortcut_test_action.setText(
+            "Matched action: Waiting for input"
+        )
+        self.shortcut_test_status.setText("READY")
+        self.shortcut_test_status.setColor(self.accent_color)
 
-    ══════════════════════════════════════════════
 
-    Darkelf Shadow
-    macOS Keyboard Shortcuts
-    """)
-
-        _native_sheet(shortcuts, 25, format(DARKELF_PANEL), format(DARKELF_BORDER), format(DARKELF_TEXT))
-
-        layout.addWidget(shortcuts)
 
     def _build_help_tab(self):
-        layout = QVBoxLayout(self.help_tab)
-        layout.setContentsMargins(10, 10, 10, 10)
+        grid = self._card_scroll_layout(
+            self.help_tab,
+            "Darkelf Inspector",
+            "Integrated Runtime Diagnostics"
+        )
 
-        layout.addWidget(SectionTitle("Darkelf Inspector", "Integrated Runtime Diagnostics"))
+        sections = [
+            (
+                "Overview",
+                "Monitor browser activity, runtime diagnostics, "
+                "Quantum telemetry and MiniAI statistics."
+            ),
+            (
+                "Console",
+                "JavaScript execution in the active tab. "
+                "Commands: help / ?, clear, history and info."
+            ),
+            (
+                "Darkelf Quantum",
+                "Runtime health, generation, request counts, "
+                "rekey operations, seed age and chain identifier."
+            ),
+            (
+                "MiniAI",
+                "Threat score, trackers, intrusions, "
+                "fingerprinting, malware, exploits, "
+                "unique domains and uptime."
+            ),
+            (
+                "Defensive States",
+                "MONITORING: normal operation. "
+                "STANDBY: defensive mode inactive. "
+                "ACTIVE: defensive response triggered."
+            ),
+            (
+                "Network",
+                "Browser network activity and available "
+                "request diagnostics."
+            ),
+            (
+                "Keyboard Shortcuts",
+                "Native Rust shortcut matching, keyboard "
+                "registry and application commands."
+            ),
+            (
+                "Normal Shutdown",
+                "Quit normally or close the last browser "
+                "window for orderly session cleanup."
+            ),
+        ]
 
-        help_text = QPlainTextEdit()
-        help_text.setReadOnly(True)
+        for index, (title, description) in enumerate(sections):
+            card, layout = self._information_card(title)
 
-        help_text.setPlainText("""
-    Darkelf Inspector
-    ════════════════════════════════════════════
+            body = QLabel(description)
+            body.setWordWrap(True)
+            body.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            body.setStyleSheet(
+                f"color: {DARKELF_MUTED};"
+                "font-size: 12px;"
+                "font-weight: 400;"
+                "background: transparent;"
+                "border: none;"
+            )
 
-    Darkelf Inspector is the integrated runtime
-    diagnostic environment for Darkelf Shadow.
+            layout.addWidget(body)
+            layout.addStretch()
 
-    It provides live visibility into browser
-    activity, Quantum telemetry and the MiniAI
-    defensive engine.
+            row, col = divmod(index, 2)
+            grid.addWidget(card, row, col)
 
-    ════════════════════════════════════════════
-    Console
-    ════════════════════════════════════════════
-
-    The Console executes JavaScript inside the
-    currently active browser tab.
-
-    Available commands
-
-    • help
-        Open this Help page.
-
-    • clear
-        Clear the Inspector console.
-
-    • history
-        Display recent console history.
-
-    • info
-        Display current runtime information.
-
-    Any other text entered into the Console is
-    executed as JavaScript in the active page.
-
-    ════════════════════════════════════════════
-    Darkelf Quantum
-    ════════════════════════════════════════════
-
-    Darkelf Quantum continuously monitors the
-    browser's post-quantum runtime.
-
-    Dashboard information includes
-
-    • Runtime status
-    • Generation
-    • Request count
-    • Observed requests
-    • Rekey operations
-    • Seed age
-    • Runtime health
-    • Active chain identifier
-
-    The Quantum Chain panel displays the current
-    post-quantum chain maintained during the
-    browser session.
-
-    ════════════════════════════════════════════
-    MiniAI
-    ════════════════════════════════════════════
-
-    MiniAI continuously monitors browser activity
-    for suspicious behavior and privacy threats.
-
-    Dashboard information includes
-
-    • Monitoring state
-    • Threat score
-    • Tracker detections
-    • Fingerprinting detections
-    • HTTP blocks
-    • Malware detections
-    • Exploit detections
-    • Unique domains observed
-    • Lockdown status
-    • Panic Mode
-    • Runtime uptime
-
-    Lockdown and Panic Mode display STANDBY
-    when inactive and ACTIVE when triggered.
-
-    MiniAI automatically escalates from
-    Monitoring → Lockdown → Panic Mode when
-    configured threat thresholds are reached.
-
-    ════════════════════════════════════════════
-    Inspector Overview
-    ════════════════════════════════════════════
-
-    Console
-        Execute JavaScript and inspect results.
-
-    Darkelf Quantum
-        Monitor runtime health and post-quantum
-        telemetry.
-
-    MiniAI
-        Monitor live browser protection and
-        defensive statistics.
-
-    Shortcuts
-        View browser keyboard shortcuts,
-        including Cmd+Q for normal shutdown.
-
-    Help
-        View Inspector documentation.
-
-    ════════════════════════════════════════════
-
-    Darkelf Shadow
-
-    Darkelf Inspector
-    Version 6.0
-
-    Integrated Runtime Diagnostics
-    """)
-
-        _native_sheet(help_text, 26, format(DARKELF_PANEL), format(DARKELF_BORDER), format(DARKELF_TEXT))
-
-        layout.addWidget(help_text)
+        grid.setRowStretch(4, 1)
 
     # --------------------------------------------------------
     # Command Engine
@@ -1147,7 +1286,6 @@ class DarkelfInspector(QWidget):
 
             self.ai_fingerprint.setText(str(stats["threats"]["fingerprinting"]))
 
-            self.ai_blocks.setText(str(stats["threats"]["http_blocks"]))
 
             self.ai_malware.setText(str(stats["threats"]["malware"]))
 
@@ -1264,20 +1402,71 @@ class DarkelfInspector(QWidget):
     # Theme / Styling
     # --------------------------------------------------------
 
+
     def applyAccent(self, color):
         self.accent_color = QColor(color).name()
         self.init_theme()
         self.status_pill.setColor(self.accent_color)
+
         for widget in self.findChildren(QWidget):
             sheet = widget.styleSheet()
+
             if isinstance(widget, (ConsoleWidget, InputLine)):
                 if not hasattr(widget, "_accent_template"):
                     widget._accent_template = sheet
+
                 widget.setStyleSheet(
-                    widget._accent_template.replace(DARKELF_ACCENT_2, self.accent_color).replace(
-                        DARKELF_ACCENT, self.accent_color
-                    )
+                    widget._accent_template
+                    .replace(DARKELF_ACCENT_2, self.accent_color)
+                    .replace(DARKELF_ACCENT, self.accent_color)
                 )
+
+        if hasattr(self, "shortcut_test_field"):
+            _native_sheet(
+                self.shortcut_test_field,
+                23,
+                format(DARKELF_PANEL_2),
+                format(DARKELF_TEXT),
+                format(DARKELF_BORDER),
+                format(FONT_UI),
+                format(self.accent_color)
+            )
+
+        if hasattr(self, "shortcut_test_status"):
+            if self.shortcut_test_status.text() == "READY":
+                self.shortcut_test_status.setColor(
+                    self.accent_color
+                )
+
+        for label in getattr(
+            self, "_shortcut_key_labels", []
+        ):
+            label.setStyleSheet(
+                f"color: {self.accent_color};"
+                "font-size: 11px;"
+                "font-weight: 600;"
+                "background: transparent;"
+                "border: none;"
+            )
+
+        if hasattr(self, "shortcut_clear_button"):
+            self.shortcut_clear_button.setStyleSheet(
+                "QPushButton {"
+                f"color: {self.accent_color};"
+                f"background: {DARKELF_PANEL_2};"
+                f"border: 1px solid {self.accent_color};"
+                "border-radius: 6px;"
+                "font-size: 11px;"
+                "font-weight: 500;"
+                "padding: 4px 8px;"
+                "}"
+                "QPushButton:hover {"
+                f"background: {DARKELF_CARD};"
+                "}"
+                "QPushButton:pressed {"
+                f"background: {DARKELF_PANEL};"
+                "}"
+            )
 
     def init_theme(self):
         rgb = QColor(self.accent_color)

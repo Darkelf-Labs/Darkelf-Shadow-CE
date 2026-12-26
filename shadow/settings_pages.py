@@ -781,7 +781,7 @@ class AboutPage(QWidget):
         title.setAlignment(Qt.AlignCenter)
         native_settings.static_style(title, 8)
 
-        version = SettingsChip("Version 7.5.11", accent)
+        version = SettingsChip("Version 7.5.12", accent)
         license_chip = SettingsChip("LGPL-3.0", accent)
 
         badges = QHBoxLayout()

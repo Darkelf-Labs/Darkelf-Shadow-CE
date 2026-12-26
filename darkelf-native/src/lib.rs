@@ -28,6 +28,7 @@ mod resource_registry;
 mod scriptlet_parser;
 mod scriptlet_registry;
 mod service_state;
+mod shortcuts;
 mod site_compatibility;
 mod subscription_catalog;
 mod tab_state;
@@ -374,6 +375,9 @@ fn darkelf_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(inspector_state::inspector_log_line, m)?)?;
     m.add_function(wrap_pyfunction!(inspector_state::inspector_short_chain, m)?)?;
     m.add_class::<inspector_state::NativeNetworkCounts>()?;
+    m.add_class::<shortcuts::NativeShortcutEngine>()?;
+    m.add_function(wrap_pyfunction!(shortcuts::shortcut_registry, m)?)?;
+
     Ok(())
 }
 

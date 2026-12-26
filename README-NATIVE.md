@@ -1,12 +1,12 @@
 # Darkelf Shadow CE — Native Architecture
 
-## Current release: 7.5.11
+## Current release: 7.5.12
 
-- Native Rust backend: 6.0.4
+- Native Rust backend: 6.0.5
 - Qt bridge: 1.0.0
 - Qt and PySide6: 6.12.1
 
-See [BUILD-7.5.11.md](BUILD-7.5.11.md) for current build requirements.
+See [BUILD-7.5.12.md](BUILD-7.5.12.md) for current build requirements.
 
 ## Historical development and migration notes
 
@@ -30,3 +30,9 @@ Native color palette construction, lock and clear icon painting, accent palette 
 
 ## 7.5.5
 Download row widget construction and progress display, plus StatusBadge layout and child construction, moved to the existing C++ bridge. Python callbacks and Rust download-state logic retained. Existing icon rendering is already native. Extract to ~/Desktop/darkelf_backup_release/darkelf-7.5.5-native. Native compilation and runtime checks remain required on macOS. No language percentage target is claimed.
+
+## 7.5.12 native shortcut migration
+
+Keyboard shortcut recognition and registry processing execute
+in Rust. Python retains the Qt event adapter, browser operations and
+application lifecycle coordination.

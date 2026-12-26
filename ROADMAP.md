@@ -47,3 +47,9 @@ browser utility policies.
 
 Further migration remains subject to behavioral parity,
 security review and cross-platform validation.
+
+## Native migration milestone: 7.5.12
+
+Native shortcut recognition is implemented. Further priorities
+include native interface consolidation, accessibility, cross-platform
+shortcut validation and automated behavioral regression coverage.

@@ -1,6 +1,6 @@
-# Replacing LGPL Qt Libraries in Darkelf Shadow CE 7.5.11 (macOS)
+# Replacing LGPL Qt Libraries in Darkelf Shadow CE 7.5.12 (macOS)
 
-Darkelf Shadow CE 7.5.11 uses dynamically linked Qt / PySide6 6.12.1 and custom QtWebEngine 6.140.0 (Chromium 140.0.7339.264) on macOS ARM64. The standalone application is packaged using Python 3.14.11 and Nuitka 4.1.3. This document describes a developer-controlled replacement procedure, not a verified end-to-end relinking test.
+Darkelf Shadow CE 7.5.12 uses dynamically linked Qt / PySide6 6.12.1 and custom QtWebEngine 6.140.0 (Chromium 140.0.7339.264) on macOS ARM64. The standalone application is packaged using Python 3.14.11 and Nuitka 4.1.3. This document describes a developer-controlled replacement procedure, not a verified end-to-end relinking test.
 
 ## Source and build
 
@@ -31,7 +31,7 @@ Adjust the example paths to match the actual bundle. After replacement and local
 
 ## Separate native filtering extension
 
-The bundled `darkelf_native` 6.0.4 extension is separate from QtWebEngine. It is built from locked Rust source for CPython 3.14 ARM64. Qt library replacement does not ordinarily require rebuilding this extension. If replacing it separately, use a compatible Python ABI, preserve the bundle layout and re-sign the modified application. The startup message `Mandatory native filtering engines initialized` indicates initialization of the native filtering backend, but does not prove full filtering equivalence.
+The bundled `darkelf_native` 6.0.5 extension is separate from QtWebEngine. It is built from locked Rust source for CPython 3.14 ARM64. Qt library replacement does not ordinarily require rebuilding this extension. If replacing it separately, use a compatible Python ABI, preserve the bundle layout and re-sign the modified application. The startup message `Mandatory native filtering engines initialized` indicates initialization of the native filtering backend, but does not prove full filtering equivalence.
 
 ## Touch ID and signing limitations
 
@@ -41,4 +41,4 @@ The official custom WebAuthn integration uses Keychain access group `C7352X2Z2S.
 
 Follow the applicable LGPL, GPL and third-party license conditions and the bundled license notices. These instructions do not restrict rights granted by those licenses, including modification and reverse engineering for debugging such modifications. Provide any additional corresponding application code, installation information or other materials required by the applicable licenses.
 
-**Verification outstanding:** End-to-end replacement, local re-signing and successful launch of a modified 7.5.11 application have not been independently tested. Exact corresponding-source availability must also be confirmed as described in `QT_SOURCE.md`.
+**Verification outstanding:** End-to-end replacement, local re-signing and successful launch of a modified 7.5.12 application have not been independently tested. Exact corresponding-source availability must also be confirmed as described in `QT_SOURCE.md`.

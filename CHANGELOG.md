@@ -1,5 +1,24 @@
 # Darkelf Shadow CE Changelog
 
+## 7.5.12
+
+- Updated mandatory Darkelf Native Rust backend to 6.0.5.
+- Migrated keyboard shortcut recognition and the shortcut registry to Rust.
+- Retained Python Qt event dispatch and browser action execution.
+- Added a native registry of 15 keyboard shortcuts.
+- Added immediate shortcut handling for Chromium webpage focus.
+- Prevented duplicate shortcut dispatch between Qt event stages.
+- Restored keyboard focus on browser startup.
+- Restored shortcut functionality after minimizing and reopening from the Dock.
+- Redesigned Darkelf Inspector, Help and Keyboard Shortcuts panels.
+- Improved panel sizing, button proportions and accent color synchronization.
+- Added an interactive keyboard shortcut tester.
+- Removed the HTTP Blocks statistic from the visible MiniAI panel without removing underlying security policies.
+- Retained the existing custom Chromium and native Qt runtime.
+- Retained Qt 6.12.1 and Chromium 140.0.7339.264.
+- Retained Darkelf Qt 1.0.0.
+- Release publication requires successful CI and artifact verification.
+
 ## 7.5.11
 
 - Updated mandatory Darkelf Native Rust backend to 6.0.4.

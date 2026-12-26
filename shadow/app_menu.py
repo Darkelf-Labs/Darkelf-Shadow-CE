@@ -13,7 +13,7 @@ from shiboken6 import isValid
 
 from shadow.native_qt import _fn, _ptr, _accent
 
-APP_VERSION = "7.5.11"
+APP_VERSION = "7.5.12"
 _CALLBACK = C.CFUNCTYPE(None, C.c_int)
 _LINKS = {
     3: "https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/blob/main/THIRD_PARTY_NOTICES.md",

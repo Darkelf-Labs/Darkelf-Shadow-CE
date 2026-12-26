@@ -62,3 +62,15 @@ evaluation order and PQ lifecycle verification.
 Local macOS DMG signing, notarization and integrity checks
 passed. These checks do not constitute independent security
 certification or establish absence of vulnerabilities.
+
+## Release 7.5.12 validation
+
+Darkelf Native 6.0.5 adds keyboard shortcut recognition in Rust.
+The visible MiniAI HTTP Blocks statistic is removed without removing
+the underlying request security policies.
+
+Existing CodeQL, Bandit, Rust auditing, sanitizer and native regression
+requirements remain applicable. Local build output reported 45 passing
+Rust tests. Final release CI and distribution verification remain required.
+
+No independent security certification is claimed.

@@ -1,3 +1,12 @@
+# Darkelf Native 6.0.5
+
+- Added native keyboard shortcut recognition.
+- Added native shortcut registry and matching engine.
+- Preserved the Python Qt event and action integration boundary.
+- Retained mandatory native filtering and browser security functionality.
+- Retained existing Rust dependency versions.
+- Requires cross-platform wheel validation.
+
 # Darkelf Native 6.0.4
 
 - Expanded native privacy and browser security coordination.

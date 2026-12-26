@@ -115,3 +115,17 @@ signing and notarization for the official macOS DMG.
 
 Artifact provenance must correspond to the published
 release source.
+
+## Release 7.5.12
+
+The official macOS ARM64 DMG requires Developer ID signing,
+Apple notarization, stapling and SHA-256 verification.
+
+CI-built Native 6.0.5 wheels require verified signed build provenance
+corresponding to the release source.
+
+The GitHub release provides the browser wheel, native wheels, DMG,
+checksum and native provenance files after successful publication.
+
+PyPI uploads use GitHub Trusted Publishing. The unchanged Darkelf Qt
+1.0.0 package does not require republication.

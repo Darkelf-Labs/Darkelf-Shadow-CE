@@ -1,4 +1,4 @@
-# Darkelf Shadow CE 7.5.11
+# Darkelf Shadow CE 7.5.12
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18499/badge)](https://www.bestpractices.dev/projects/18499)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Darkelf-Labs/Darkelf-Shadow-CE/badge)](https://scorecard.dev/viewer/?uri=github.com/Darkelf-Labs/Darkelf-Shadow-CE)
@@ -12,23 +12,38 @@ JavaScript and Chromium architecture.
 [Native PyPI](https://pypi.org/project/darkelf-native/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
-## Release 7.5.11
+## Release 7.5.12
 
-Release 7.5.11 expands native Rust privacy and security coordination while retaining the native Qt interface and custom Chromium runtime. The local macOS ARM64 DMG has been signed, notarized, stapled and checksum-verified. Public distribution remains subject to release validation.
+Release 7.5.12 introduces native Rust keyboard shortcut recognition, improved browser focus handling and a redesigned Darkelf Inspector, Help and Keyboard Shortcuts interface. The mandatory native filtering and Qt bridge architecture remains in place. Distribution is subject to successful release validation.
 
-Darkelf Shadow CE 7.5.11 integrates the mandatory
-Darkelf Native 6.0.4 Rust backend.
+Darkelf Shadow CE 7.5.12 integrates the mandatory
+Darkelf Native 6.0.5 Rust backend.
 
 The application combines native filtering, browser services,
 security policies, subscription management and Qt integration
 with a customized Chromium runtime in the official macOS DMG.
 
+### New in 7.5.12
+
+- Migrated keyboard shortcut recognition and the shortcut registry to Rust.
+- Retained Python Qt event dispatch and browser action execution.
+- Added a native registry of 15 keyboard shortcuts.
+- Added immediate shortcut handling for Chromium webpage focus.
+- Prevented duplicate shortcut dispatch between Qt event stages.
+- Restored keyboard focus on browser startup.
+- Restored shortcut functionality after minimizing and reopening from the Dock.
+- Redesigned Darkelf Inspector, Help and Keyboard Shortcuts panels.
+- Improved panel sizing, button proportions and accent color synchronization.
+- Added an interactive keyboard shortcut tester.
+- Removed the HTTP Blocks statistic from the visible MiniAI panel without removing underlying security policies.
+- Retained the existing custom Chromium and native Qt runtime.
+
 ## Core architecture
 
 | Component | Version |
 | --- | --- |
-| Darkelf Shadow CE | 7.5.11 |
-| Darkelf Native | 6.0.4 |
+| Darkelf Shadow CE | 7.5.12 |
+| Darkelf Native | 6.0.5 |
 | Python | CPython 3.14.11 |
 | PySide6 | 6.12.1 |
 | Qt | 6.12.1 |
@@ -43,7 +58,7 @@ with a customized Chromium runtime in the official macOS DMG.
 
 | Language | Responsibilities |
 | --- | --- |
-| Rust | Filtering, security policies, browser services, state management and native processing |
+| Rust | Filtering, security policies, shortcut recognition, browser services, state management and native processing |
 | C++ | Native Qt UI, widgets, downloads, menus, tabs, panels, icons, palettes and stylesheets |
 | Objective-C++ | Native macOS window integration and corners |
 | Python | PySide6 integration, application orchestration and UI |
@@ -51,7 +66,7 @@ with a customized Chromium runtime in the official macOS DMG.
 | HTML | Native homepage template |
 
 Both the Rust filtering backend and the unified native Qt
-bridge are mandatory in Darkelf Shadow CE 7.5.11.
+bridge are mandatory in Darkelf Shadow CE 7.5.12.
 
 The native Qt bridge is implemented in C++ and Objective-C++
 and built against Qt 6.12.1.
@@ -89,7 +104,7 @@ guarantee protection against man-in-the-middle attacks.
 
 ## Native filtering architecture
 
-Darkelf Native 6.0.4 provides:
+Darkelf Native 6.0.5 provides:
 
 - Native filter subscription downloading.
 - Subscription catalog management.
@@ -103,6 +118,7 @@ Darkelf Native 6.0.4 provides:
 - Native MiniAI matching.
 - Sentinel counters and anomaly processing.
 - Native browser services.
+- Native keyboard shortcut registry and recognition.
 - SHA-256, SHA3-512 and HMAC processing.
 
 Python retains Qt request interception, GUI orchestration,
@@ -138,8 +154,8 @@ wheel availability before installing on other platforms.
 
 Download the published release assets:
 
-- Darkelf-Shadow-7.5.11.dmg
-- Darkelf-Shadow-7.5.11.dmg.sha256
+- Darkelf-Shadow-7.5.12.dmg
+- Darkelf-Shadow-7.5.12.dmg.sha256
 
 From:
 
@@ -147,7 +163,7 @@ https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases
 
 Verify the downloaded DMG:
 
-    shasum -a 256 -c Darkelf-Shadow-7.5.11.dmg.sha256
+    shasum -a 256 -c Darkelf-Shadow-7.5.12.dmg.sha256
 
 Open the DMG and drag Darkelf Shadow into Applications.
 
@@ -156,14 +172,14 @@ runtime and packaged macOS integrations.
 
 ### Python package availability
 
-Darkelf Shadow CE 7.5.11 requires a platform-specific
-native Qt bridge in addition to Darkelf Native 6.0.4.
+Darkelf Shadow CE 7.5.12 requires a platform-specific
+native Qt bridge in addition to Darkelf Native 6.0.5.
 
 The Python distribution uses the mandatory native Rust backend
 and platform-specific Darkelf Qt 1.0.0 bridge. Consult current
 PyPI availability and platform compatibility before installation.
 
-Darkelf Native 6.0.4 targets macOS ARM64, Windows x64,
+Darkelf Native 6.0.5 targets macOS ARM64, Windows x64,
 Linux x64 and Linux ARM64. Release availability is determined
 by the verified CI publication results.
 
