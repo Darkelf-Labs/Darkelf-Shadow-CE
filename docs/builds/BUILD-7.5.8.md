@@ -21,3 +21,7 @@ Manually launch the browser using the existing custom Qt environment and check a
 ## Validation status
 
 Python syntax and shell syntax checked in Linux. Native Objective-C++/Qt compilation, AppKit menu ownership, shortcut behavior, GUI smoke tests, sanitizer execution, DMG signing and notarization have not been tested here. Qt SDK and native runtime must be verified on macOS. Existing Qt source/relinking verification obligations remain outstanding.
+
+## Archived release script
+
+[Release build script](../../scripts/release/archive/release-darkelf-shadow-7.5.8-custom-qt6121-native601.sh)

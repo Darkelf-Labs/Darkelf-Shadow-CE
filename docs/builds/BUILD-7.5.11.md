@@ -20,7 +20,7 @@ Run the native Rust tests:
 
 ## macOS build
 
-See release-darkelf-shadow-7.5.11-custom-qt6121-native604.sh.
+See [Release build script](../../scripts/release/archive/release-darkelf-shadow-7.5.11-custom-qt6121-native604.sh).
 
 ## Release security
 

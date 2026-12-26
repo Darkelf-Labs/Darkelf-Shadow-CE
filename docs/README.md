@@ -11,6 +11,9 @@ Central documentation index for Darkelf Shadow CE.
 
 ## Build documentation
 
+- [Current release scripts](../scripts/release/)
+- [Archived release scripts](../scripts/release/archive/)
+
 - [BUILD 7.5.12](builds/BUILD-7.5.12.md)
 - [BUILD 7.5.11](builds/BUILD-7.5.11.md)
 - [BUILD 7.5.10](builds/BUILD-7.5.10.md)

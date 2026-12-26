@@ -11,6 +11,7 @@ JavaScript and Chromium architecture.
 [PyPI](https://pypi.org/project/darkelf-shadow/) |
 [Native PyPI](https://pypi.org/project/darkelf-native/) |
 [Documentation](docs/README.md) |
+[Release Scripts](scripts/release/) |
 [Issues](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/issues)
 
 ## Release 7.5.12
