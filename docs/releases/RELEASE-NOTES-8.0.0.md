@@ -15,6 +15,6 @@ It describes backports to Chromium 140. Standard PySide6 installations may use a
 
 ## Installation
 
-On Apple Silicon with macOS 26 or later, download both DMG files and run
+On Apple Silicon with macOS 26 or later, download the DMG and its matching .sha256 file and run
 `shasum -a 256 -c Darkelf-Shadow-8.0.0.dmg.sha256` before opening the image.
-For Python 3.14, use `python3.14 -m pip install darkelf-shadow==8.0.0` once the platform wheels are available.
+For Python 3.14, use `python3.14 -m pip install darkelf-shadow==8.0.0` on a platform with compatible Native and Qt wheels.

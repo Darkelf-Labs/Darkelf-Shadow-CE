@@ -51,16 +51,20 @@ license texts and NOTICE files.
 | bit-vec | 0.8.0 |
 | bitflags | 2.13.2 |
 | block-buffer | 0.10.4 |
+| block-buffer | 0.12.3 |
 | bumpalo | 3.20.4 |
 | bytes | 1.12.2 |
 | cc | 1.13.0 |
 | cfg-if | 1.0.5 |
 | cfg_aliases | 0.2.2 |
 | chacha20 | 0.10.2 |
+| const-oid | 0.10.3 |
 | cpufeatures | 0.2.17 |
 | cpufeatures | 0.3.2 |
 | crypto-common | 0.1.7 |
+| crypto-common | 0.2.2 |
 | digest | 0.10.7 |
+| digest | 0.11.3 |
 | displaydoc | 0.2.7 |
 | fancy-regex | 0.16.2 |
 | find-msvc-tools | 0.1.17 |
@@ -80,6 +84,7 @@ license texts and NOTICE files.
 | http-body | 1.1.0 |
 | http-body-util | 0.1.5 |
 | httparse | 1.10.1 |
+| hybrid-array | 0.4.16 |
 | hyper | 1.13.1 |
 | hyper-rustls | 0.27.10 |
 | hyper-util | 0.1.22 |
@@ -137,7 +142,7 @@ license texts and NOTICE files.
 | serde_derive | 1.0.230 |
 | serde_json | 1.0.157 |
 | serde_urlencoded | 0.7.1 |
-| sha2 | 0.10.9 |
+| sha2 | 0.11.3 |
 | sha3 | 0.10.9 |
 | shlex | 2.0.1 |
 | slab | 0.4.12 |

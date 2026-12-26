@@ -16,7 +16,7 @@
   Blocks, macOS app shortcut listing, and accent synchronization.
 * No Qt version upgrade or filtering-policy changes are included.
 
-Build the preview bridge against the same Qt SDK used by PySide6.
+Build the Qt bridge against the same Qt SDK used by PySide6.
 For local Apple Silicon source-tree testing, embed the actual framework path
 during linking (do not pass this option to a distribution build):
 
@@ -75,30 +75,16 @@ changed bridge under the existing PyPI 1.0.0 version.
   and clearing, context menu enablement, menu accent synchronization,
   and Script Shield mode, permission and JavaScript callbacks.
 
-## Subsequent milestones
+## Phase 5 — Presentation controls
 
-1. Move remaining find-bar, bookmarks, downloads shell and window
-   arrangement presentation to native Qt widgets and signals.
-2. Move window/tab lifecycle, focus restoration, navigation and the
-   WebEngine page/interceptor classes to C++; preserve all security
-   and privacy semantics with parity tests.
-3. Expose Rust policy and state through a Python-independent ABI
-   with explicit ownership, error handling and lifetime contracts.
-4. Implement a native C++ application entry point using the same
-   off-the-record profile, filtering, script injection and lifecycle.
-5. Remove PySide6, Shiboken, Python and PyO3 from runtime distribution
-   only after equivalent native functionality has been tested.
-6. Integrate the planned Qt/Chromium upgrade, bump release and package
-   versions, and validate signing, notarization, installer branding,
-   licensing and builds on supported platforms.
+The C++ presentation bridge constructs the find bar, bookmark manager and cards, download shelf and arrangement tiles. Python binds their actions and coordinates the browser state.
 
-Do not remove regression tests solely to change language statistics.
-No release-tag changes or production PyPI publication are part of
-this development phase.
+## Phase 6 — Shared Rust logic
 
-## Phase 6A: 8.0.0 development preview
+The standalone static library exposes a C ABI for tab selection and closing, navigation targets, shortcut matching, download percentages and bookmark checks. The Rust extension and static library share four source modules. The ABI crate depends on `regex`.
 
-Standalone dependency-free Rust tab ABI shares the existing tab algorithms with
-the Python bindings. The C++ smoke executable links directly to the Rust static
-library. Production browser dispatch still uses Python; no release publication
-or security policy changes are included.
+[Run the C++ smoke test](../../darkelf-native/README.md) to exercise the ABI without starting Python. Shadow 8.0.0 still uses Python for startup, browser sessions, Qt callbacks and request interception.
+
+## Remaining work
+
+Moving application startup, tab and window lifecycles and WebEngine integration out of Python requires equivalent behavior for focus, filtering, script injection and off-the-record sessions. Keep the regression suite in place during the transition.

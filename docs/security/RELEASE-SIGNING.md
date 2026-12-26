@@ -132,4 +132,8 @@ PyPI uploads use GitHub Trusted Publishing. The unchanged Darkelf Qt
 
 ## Shadow 8.0.0
 
+The [release](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/releases/tag/v8.0.0) contains a DMG and checksum, four Rust wheels, four Qt wheels, one browser wheel and two native provenance files. The native provenance covers the Rust wheels. Check each other artifact separately.
+
+[Publication run 488](https://github.com/Darkelf-Labs/Darkelf-Shadow-CE/actions/runs/51965227303) published all three packages.
+
 See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

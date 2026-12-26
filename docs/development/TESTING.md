@@ -63,4 +63,8 @@ Retain all existing native filtering and security regression tests.
 
 ## Shadow 8.0.0
 
+Run the [standalone ABI checks](../../darkelf-native/README.md) separately from the Python tests. From the repository root, use `PYTHONPATH="$PWD" python native-build/smoke-native.py` with a compatible bridge. On macOS, use a graphical session for the AppKit menu test.
+
+Installed-wheel testing also requires the separate installed, WebEngine runtime and browser runtime smoke scripts. Run those outside the source tree to exercise the installed packages.
+
 See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

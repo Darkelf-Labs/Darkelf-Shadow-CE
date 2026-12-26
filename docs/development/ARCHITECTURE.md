@@ -79,4 +79,8 @@ from the Rust shortcut implementation.
 
 ## Shadow 8.0.0
 
+Darkelf Native 6.0.6 shares tab, navigation, shortcut and browser-service logic with the standalone Rust static library. The C++ test links to that library through a C ABI. The browser still enters through Python.
+
+The Qt 1.0.1 package distributes a compiled bridge built from the C++ and Objective-C++ sources in `darkelf-native/cpp`. Python connects the controls to browser sessions and Qt events. See the [migration record](NATIVE-MIGRATION.md).
+
 See the [build and validation process](../builds/BUILD-8.0.0.md) and [release notes](../releases/RELEASE-NOTES-8.0.0.md). Earlier validation records apply to their named versions.

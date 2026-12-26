@@ -156,25 +156,27 @@ Open the DMG and drag Darkelf Shadow into Applications.
 The official DMG includes the customized QtWebEngine
 runtime and packaged macOS integrations.
 
-### Python package availability
+### Python packages
 
-Darkelf Shadow CE 8.0.0 requires a platform-specific
-native Qt bridge in addition to Darkelf Native 6.0.6.
+Use a CPython 3.14 virtual environment on a supported platform.
 
-The Python distribution uses the mandatory native Rust backend
-and platform-specific Darkelf Qt 1.0.1 bridge. Consult current
-PyPI availability and platform compatibility before installation.
+```bash
+python -m pip install darkelf-shadow==8.0.0
+python -m pip check
+darkelf-shadow
+```
 
-Darkelf Native 6.0.6 targets macOS ARM64, Windows x64,
-Linux x64 and Linux ARM64. Release availability is determined
-by the verified CI publication results.
-
-Native Rust wheel availability does not imply full browser
-compatibility on every platform.
-
-The validated application distribution targets macOS ARM64.
+[Shadow 8.0.0](https://pypi.org/project/darkelf-shadow/8.0.0/) pins
+[Native 6.0.6](https://pypi.org/project/darkelf-native/6.0.6/) and
+[Qt 1.0.1](https://pypi.org/project/darkelf-qt/1.0.1/).
+The Qt bridge wheels target macOS 26 ARM64, Windows x64 and Linux
+x64 or ARM64 with glibc 2.38 or newer. The bridge sets a higher
+minimum platform version than the Rust wheel on macOS and Linux.
+The custom macOS web engine is distributed separately in the DMG.
 
 ## Development
+
+The following source build uses macOS ARM64 and a matching Qt SDK.
 
 Clone the repository:
 
@@ -202,7 +204,7 @@ Install the browser:
     export QT_SDK="/path/to/Qt/6.12.1/macos"
     bash native-build/build-native.sh
     export DYLD_FRAMEWORK_PATH="$QT_SDK/lib"
-    python native-build/smoke-native.py
+    PYTHONPATH="$PWD" python native-build/smoke-native.py
     python main.py
 
 The custom Chromium runtime additionally requires the
@@ -240,7 +242,10 @@ Enable diagnostics:
 Successful native initialization includes:
 
     Mandatory native filtering engines initialized
-    Native C++ toolbar buttons styled
+
+Check toolbar behavior directly from the repository root in a graphical session.
+
+    PYTHONPATH="$PWD" python native-build/smoke-toolbar-native.py
 
 ## Custom QtWebEngine
 
