@@ -61,7 +61,7 @@ There is no legacy Python filtering or Qt bridge fallback.
 
 ## Privacy and security
 
-- Memory-based HTTP caching and non-persistent cookies.
+- Memory-only HTTP/HTTPS caching and non-persistent cookies.
 - Off-the-record profile for source-based launches.
 - Dedicated browser profile in the official macOS application.
 - Mandatory native Rust network filtering.
