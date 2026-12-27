@@ -39,7 +39,6 @@ dist/
 
 # Local diagnostics and backups
 *.log
-*.bak
 /results.sarif
 /bandit-report.json
 
@@ -48,23 +47,15 @@ dist/
 .vscode/
 
 *.zip
-/darkelf-native-*-backup/
-/shadow-*-backup/
 *.pem
 *.key
 
 # Native build artifacts and migration backups
 *.dylib
-*.bak.*
 *-backup
-*-backup/
 
 # Darkelf native build artifacts
 shadow/_native/
-*.pyo
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
 *.tmp
 *.cer
 *.bak*
