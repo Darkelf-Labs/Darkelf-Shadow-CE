@@ -314,34 +314,99 @@ jobs:
           echo "PIPX_HOME=$RUNNER_TEMP/pipx-home" >> "$GITHUB_ENV"
           echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx-bin" >> "$GITHUB_ENV"
 
-      - name: Secure hosted Python interpreter parent for pipx
+      - name: Secure hosted Python interpreter ancestors for pipx
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
 
-          case "$RUNNER_OS" in
-            Linux) parent=/opt ;;
-            macOS) parent=/Library/Frameworks/Python.framework/Versions ;;
-            *) exit 1 ;;
-          esac
-
-          python - "$parent" <<'PYTHON'
+          python - <<'PYTHON'
+          import os
           import stat
           import subprocess
           import sys
           from pathlib import Path
 
-          parent = Path(sys.argv[1])
-          if parent in Path(sys.executable).resolve().parents:
-              info = parent.lstat()
-              assert stat.S_ISDIR(info.st_mode)
-              assert info.st_uid == 0
-              subprocess.check_call(
-                  ["sudo", "chmod", "go-w", str(parent)]
+          roots = []
+          exact = set()
+
+          if sys.platform == "linux":
+              exact.add(Path("/opt"))
+              roots.append(Path("/opt/hostedtoolcache"))
+          elif sys.platform == "darwin":
+              roots.append(Path("/Library/Frameworks/Python.framework"))
+          else:
+              raise SystemExit("Unsupported runner")
+
+          cache = os.environ.get("RUNNER_TOOL_CACHE")
+          if cache:
+              roots.append(Path(cache).resolve())
+
+          def allowed(path):
+              return path in exact or any(
+                  path == root or root in path.parents
+                  for root in roots
               )
-              print("Secured interpreter ancestor:", parent)
+
+          executables = {
+              Path(sys.executable).absolute(),
+              Path(sys._base_executable).absolute(),
+          }
+
+          executables |= {
+              path.resolve(strict=True)
+              for path in executables
+          }
+
+          candidates = set()
+
+          for executable in executables:
+              candidates.update(executable.parents)
+              candidates.add(executable)
+
+          changes = []
+
+          for path in sorted(
+              candidates,
+              key=lambda p: (len(p.parts), str(p))
+          ):
+              info = path.lstat()
+
+              if stat.S_ISLNK(info.st_mode):
+                  continue
+
+              if not stat.S_ISDIR(info.st_mode) and not stat.S_ISREG(info.st_mode):
+                  raise RuntimeError(
+                      f"Unexpected interpreter path type: {path}"
+                  )
+
+              if not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                  continue
+
+              if not allowed(path) or info.st_uid not in (0, os.getuid()):
+                  raise RuntimeError(
+                      f"Unexpected writable interpreter path: {path}"
+                  )
+
+              changes.append((path, info.st_uid))
+
+          for path, owner in changes:
+              command = ["chmod", "go-w", str(path)]
+
+              if owner != os.getuid():
+                  command.insert(0, "sudo")
+
+              subprocess.run(command, check=True)
+
+              if path.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                  raise RuntimeError(
+                      f"Interpreter path is still writable: {path}"
+                  )
+
+              print("Secured interpreter path:", path)
+
+          print("PASS: Python interpreter ancestor permissions verified")
           PYTHON
 
       - name: Install candidate using pipx
