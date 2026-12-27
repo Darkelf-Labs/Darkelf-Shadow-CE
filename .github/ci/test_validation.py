@@ -156,6 +156,30 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 api("actions/artifacts")
 
+    def test_api_rejects_non_github_origin(self):
+        with (
+            patch.dict(v.os.environ, {"GITHUB_API_URL": "http://api.github.com"}),
+            patch.object(v.http.client, "HTTPSConnection") as connect,
+        ):
+            with self.assertRaises(ValueError):
+                v.make_api(REPO)("actions/artifacts")
+            connect.assert_not_called()
+
+    def test_api_rejects_redirect(self):
+        with (
+            patch.dict(v.os.environ, {
+                "GITHUB_API_URL": "https://api.github.com",
+                "GH_TOKEN": "test-token",
+            }),
+            patch.object(v.http.client, "HTTPSConnection") as connect,
+        ):
+            connection = connect.return_value
+            connection.getresponse.return_value.__enter__.return_value.status = 302
+            with self.assertRaises(ValueError):
+                v.make_api(REPO)("actions/artifacts")
+            connection.request.assert_called_once()
+            connection.close.assert_called_once()
+
     def test_main_fails_closed_on_api_timeout(self):
         import os
         import tempfile

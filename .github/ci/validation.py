@@ -1,5 +1,6 @@
 """Bounded, fail-closed CI evidence lookup and release recovery validation."""
 
+import http.client
 import json
 import os
 import re
@@ -7,7 +8,6 @@ import subprocess
 import sys
 import time
 import urllib.parse
-import urllib.request
 
 WHEEL_PLATFORMS = ("macos-arm64", "windows-x64", "linux-x64", "linux-arm64")
 WHEEL_JOBS = {f"Native Rust wheel tests ({platform})" for platform in WHEEL_PLATFORMS}
@@ -97,17 +97,26 @@ def make_api(repo):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("CI evidence lookup exceeded its budget")
-        url = f"{os.environ['GITHUB_API_URL']}/repos/{repo}/{path}"
-        request = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=min(10, remaining)) as response:
-            result = json.load(response)
+        # Only the GitHub.com API may receive the CI token. Never follow redirects.
+        if os.environ["GITHUB_API_URL"].rstrip("/") != "https://api.github.com":
+            raise ValueError("Unexpected GitHub API origin")
+        connection = http.client.HTTPSConnection("api.github.com", timeout=min(10, remaining))
+        try:
+            connection.request(
+                "GET",
+                f"/repos/{repo}/{path}",
+                headers={
+                    "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            )
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError(f"GitHub API returned HTTP {response.status}")
+                result = json.load(response)
+        finally:
+            connection.close()
         if time.monotonic() >= deadline:
             raise TimeoutError("CI evidence lookup exceeded its budget")
         return result
