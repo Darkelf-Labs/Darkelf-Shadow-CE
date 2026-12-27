@@ -314,6 +314,36 @@ jobs:
           echo "PIPX_HOME=$RUNNER_TEMP/pipx-home" >> "$GITHUB_ENV"
           echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx-bin" >> "$GITHUB_ENV"
 
+      - name: Secure hosted Python interpreter parent for pipx
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+
+          case "$RUNNER_OS" in
+            Linux) parent=/opt ;;
+            macOS) parent=/Library/Frameworks/Python.framework/Versions ;;
+            *) exit 1 ;;
+          esac
+
+          python - "$parent" <<'PYTHON'
+          import stat
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          parent = Path(sys.argv[1])
+          if parent in Path(sys.executable).resolve().parents:
+              info = parent.lstat()
+              assert stat.S_ISDIR(info.st_mode)
+              assert info.st_uid == 0
+              subprocess.check_call(
+                  ["sudo", "chmod", "go-w", str(parent)]
+              )
+              print("Secured interpreter ancestor:", parent)
+          PYTHON
+
       - name: Install candidate using pipx
         shell: bash
         run: |
