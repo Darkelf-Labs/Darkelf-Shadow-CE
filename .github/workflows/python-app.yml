@@ -1271,7 +1271,7 @@ jobs:
 
   fuzz:
     needs: change-scope
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.change-scope.result != 'success' || needs.change-scope.outputs.fuzz_changed != 'false') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.result != 'success' || needs.change-scope.outputs.fuzz_changed != 'false') }}
     permissions:
       contents: read
       actions: read
@@ -1284,6 +1284,7 @@ jobs:
         with:
           language: rust
           sanitizer: address
+          keep-unaffected-fuzz-targets: ${{ github.event_name == 'push' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Rust fuzzers
@@ -1347,7 +1348,7 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
-          if [[ "$EVENT" == pull_request ]]; then
+          if [[ "$EVENT" == pull_request || "$EVENT" == push ]]; then
             if [[ "$FUZZ" != success ]]; then
               test "$FUZZ" = skipped
               test "$SCOPE" = success
