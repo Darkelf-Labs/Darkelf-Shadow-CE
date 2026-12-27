@@ -12,6 +12,7 @@ permissions:
 concurrency:
   group: notify-browser-website
   cancel-in-progress: false
+  queue: max
 
 jobs:
   notify:

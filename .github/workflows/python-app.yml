@@ -1,10 +1,9 @@
-name: Application and Native CI
+name: Darkelf Unified CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   release:
     types: [published]
   schedule:
@@ -14,7 +13,7 @@ on:
       build_only:
         description: Build and test main wheels without publishing anything
         type: boolean
-        default: false
+        default: true
       recover_run_id:
         description: Successful main push or build-only run ID for release recovery
         type: string
@@ -23,6 +22,12 @@ on:
         description: Publish Qt wheels (only for a new Qt version)
         type: boolean
         default: false
+
+# Keep this workflow path for trusted publishers and release recovery.
+concurrency:
+  group: darkelf-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -42,6 +47,9 @@ jobs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       tree: ${{ steps.reuse.outputs.tree }}
       reuse_run: ${{ steps.reuse.outputs.reuse_run }}
+      security_tree: ${{ steps.security_reuse.outputs.tree }}
+      security_reuse_run: ${{ steps.security_reuse.outputs.reuse_run }}
+      fuzz_changed: ${{ steps.scope.outputs.fuzz_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,10 +85,22 @@ jobs:
           docs_only = (
               result.returncode == 0
               and bool(changed)
-              and changed <= allowed_docs
+              and all(
+                  path in allowed_docs
+                  or (path.startswith(b"docs/") and path.endswith(b".md"))
+                  or (path.startswith(b"shadow-images/") and path.endswith(b".png"))
+                  for path in changed
+              )
           )
 
+          fuzz_changed = result.returncode != 0 or not changed or any(
+              path.startswith((b"darkelf-native/", b"fuzz/", b".clusterfuzzlite/"))
+              or path == b".github/workflows/python-app.yml"
+              or path == b".github/workflows/cflite_pr.yml"
+              for path in changed
+          )
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"fuzz_changed={str(fuzz_changed).lower()}", file=output)
               print(
                   f"docs_only={str(docs_only).lower()}",
                   file=output,
@@ -95,6 +115,22 @@ jobs:
           WORKFLOW_PATH: .github/workflows/python-app.yml
           PROOF_PREFIX: darkelf-native-wheel-pass
           EXPECTED_JOBS: '["Native Rust wheel tests (macos-arm64)","Native Rust wheel tests (windows-x64)","Native Rust wheel tests (linux-x64)","Native Rust wheel tests (linux-arm64)","Record native wheel validation evidence"]'
+        shell: bash
+        run: |
+          # A killed lookup must never authorize skipping native validation.
+          if ! timeout --kill-after=5s 45s python3 .github/ci/validation.py; then
+            printf 'tree=%s\nreuse_run=\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+            echo "Validation lookup timed out or failed; running full tests."
+          fi
+
+      - name: Find completed sanitizer validation for the identical source tree
+        id: security_reuse
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_PATH: .github/workflows/python-app.yml
+          PROOF_PREFIX: darkelf-native-security-pass
+          EXPECTED_JOBS: '["Clang, ASan and UBSan (ARM64)","Record native security validation evidence"]'
         shell: bash
         run: |
           # A killed lookup must never authorize skipping native validation.
@@ -214,6 +250,10 @@ jobs:
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && (github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.build_only && inputs.recover_run_id == '' && !inputs.publish_qt)) }}
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    concurrency:
+      group: ${{ matrix.platform == 'macos-arm64' && 'darkelf-macos-arm64-validation' || format('darkelf-wheel-{0}-{1}', github.run_id, matrix.platform) }}
+      cancel-in-progress: false
+      queue: max
 
     strategy:
       fail-fast: false
@@ -407,7 +447,7 @@ jobs:
   automated-code-review:
     name: Darkelf Automated Code Review
     needs: [change-scope, lint-build, native-build]
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -440,7 +480,7 @@ jobs:
   ci-tests:
     name: Required CI Tests
     needs: [change-scope, lint-build, native-build]
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
     runs-on: ubuntu-24.04
     permissions: {}
 
@@ -771,3 +811,549 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
         with:
           skip-existing: true
+
+  native-security:
+    needs: change-scope
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.security_reuse_run == '')) }}
+    name: Clang, ASan and UBSan (ARM64)
+    runs-on: macos-15
+    concurrency:
+      group: darkelf-macos-arm64-validation
+      cancel-in-progress: false
+      queue: max
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: arm64
+
+      - name: Verify build environment
+        run: |
+          test "$(uname -m)" = arm64
+          python --version
+          xcrun clang++ --version
+          xcodebuild -version
+
+      - name: Install Python and Qt dependencies
+        run: |
+          python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/native-security-${{ runner.os }}-${{ runner.arch }}.txt"
+
+      - name: Build and install candidate native wheel
+        shell: bash
+        working-directory: darkelf-native
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes --only-binary=:all: -r "$GITHUB_WORKSPACE/ci/requirements/native-build-${{ runner.os }}-${{ runner.arch }}.txt"
+          rustup update stable
+          rustup default stable
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python -m maturin build --release --locked --interpreter python --compatibility linux --out "$RUNNER_TEMP/native-test-wheels"
+          else
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              export MACOSX_DEPLOYMENT_TARGET=11.0
+            fi
+            python -m maturin build --release --locked --interpreter python --out "$RUNNER_TEMP/native-test-wheels"
+          fi
+          python -c 'from pathlib import Path; import os, subprocess, sys; wheels=list((Path(os.environ["RUNNER_TEMP"])/"native-test-wheels").glob("*.whl")); assert len(wheels)==1; subprocess.check_call([sys.executable,"-m","pip","install","--no-deps",str(wheels[0])])'
+
+      - name: Install matching Qt SDK
+        run: |
+          python -m aqt install-qt \
+            mac desktop 6.12.1 clang_64 \
+            -O "$RUNNER_TEMP/qt"
+
+          QTSDK="$RUNNER_TEMP/qt/6.12.1/macos"
+
+          test -d "$QTSDK/lib/QtCore.framework"
+          test -d "$QTSDK/lib/QtSvg.framework"
+
+          echo "QT_SDK=$QTSDK" >> "$GITHUB_ENV"
+
+      - name: Clang static security analysis
+        run: |
+          set -o pipefail
+
+          mkdir -p security-reports/clang
+
+          for SRC in darkelf-native/cpp/*.cpp \
+                     darkelf-native/cpp/*.mm; do
+
+            echo "===== Analyzing $SRC ====="
+
+            xcrun clang++ --analyze \
+              -std=c++17 \
+              -arch arm64 \
+              -mmacosx-version-min=14.4 \
+              -F"$QT_SDK/lib" \
+              -Xanalyzer -analyzer-output=html \
+              -o "security-reports/clang/$(basename "$SRC").html" \
+              "$SRC"
+
+          done 2>&1 | tee security-reports/clang.log
+
+          if grep -E 'warning:|error:' \
+              security-reports/clang.log; then
+            echo "Static analysis findings detected"
+            exit 1
+          fi
+
+          echo "Clang static analysis passed"
+
+      - name: Build ASan and UBSan native bridge
+        run: |
+          mkdir -p shadow/_native
+
+          xcrun clang++ \
+            -std=c++17 \
+            -O1 -g \
+            -arch arm64 \
+            -mmacosx-version-min=14.4 \
+            -fsanitize=address,undefined \
+            -fno-omit-frame-pointer \
+            -fno-sanitize-recover=all \
+            -dynamiclib \
+            -F"$QT_SDK/lib" \
+            -framework QtSvg \
+            -framework QtWidgets \
+            -framework QtGui \
+            -framework QtCore \
+            -framework AppKit \
+            -framework QuartzCore \
+            darkelf-native/cpp/qt_*_bridge.cpp \
+            darkelf-native/cpp/qt_*_bridge.mm \
+            -o shadow/_native/libdarkelf_qt_bridge.dylib
+
+          lipo shadow/_native/libdarkelf_qt_bridge.dylib \
+            -verify_arch arm64
+
+          otool -L \
+            shadow/_native/libdarkelf_qt_bridge.dylib
+
+      - name: Build sanitizer-enabled Python launcher
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-security"
+
+          cat > "$RUNNER_TEMP/native-security/launcher.cpp" <<'CPP'
+          #include <Python.h>
+
+          int main(int argc, char **argv) {
+              return Py_BytesMain(argc, argv);
+          }
+          CPP
+
+          PYCONFIG="$(command -v python3.14-config)"
+          read -r -a PY_INCLUDES <<< "$("$PYCONFIG" --includes)"
+          read -r -a PY_LDFLAGS <<< "$("$PYCONFIG" --embed --ldflags)"
+
+          xcrun clang++ \
+            -arch arm64 \
+            -O1 -g \
+            -fsanitize=address,undefined \
+            -fno-omit-frame-pointer \
+            -fno-sanitize-recover=all \
+            "${PY_INCLUDES[@]}" \
+            "$RUNNER_TEMP/native-security/launcher.cpp" \
+            "${PY_LDFLAGS[@]}" \
+            -o "$RUNNER_TEMP/native-security/python-asan"
+
+          ASAN_OPTIONS=detect_leaks=0 \
+            "$RUNNER_TEMP/native-security/python-asan" \
+            --version
+
+      - name: Run instrumented native smoke tests
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -o pipefail
+
+          SITE="$(python -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
+
+          export PYTHONPATH="$GITHUB_WORKSPACE:$SITE"
+          export DYLD_FRAMEWORK_PATH="$QT_SDK/lib"
+
+          LAUNCHER="$RUNNER_TEMP/native-security/python-asan"
+
+          "$LAUNCHER" -c '
+          import PySide6
+          from PySide6.QtCore import qVersion
+          assert qVersion() == "6.12.1"
+          print("PySide6:", PySide6.__version__)
+          print("Qt:", qVersion())
+          '
+
+          COUNT=0
+
+          for TEST in native-build/smoke-*.py; do
+            if [[ "$(basename "$TEST")" == "smoke-native.py" || "$(basename "$TEST")" == "smoke-installed.py" || "$(basename "$TEST")" == "smoke-webengine-runtime.py" || "$(basename "$TEST")" == "smoke-browser-runtime.py" ]]; then
+              continue
+            fi
+
+            echo "===== Testing $TEST ====="
+
+            "$LAUNCHER" -X faulthandler -u "$TEST"
+
+            COUNT=$((COUNT + 1))
+
+          done 2>&1 | tee security-reports/sanitizers.log
+
+          echo "All sanitizer smoke tests passed"
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-security-reports
+          path: security-reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+  record-security-validation:
+    name: Record native security validation evidence
+    needs: [change-scope, native-security]
+    if: ${{ !cancelled() && needs.change-scope.result == 'success' && needs.native-security.result == 'success' && needs.change-scope.outputs.security_tree != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Record validated tree
+        env:
+          TREE: ${{ needs.change-scope.outputs.security_tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$TREE" > "$RUNNER_TEMP/validated-tree.txt"
+
+      - name: Upload successful validation evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: darkelf-native-security-pass-${{ needs.change-scope.outputs.security_tree }}
+          path: ${{ runner.temp }}/validated-tree.txt
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  analyze:
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - actions
+          - c-cpp
+          - javascript-typescript
+          - python
+          - rust
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  sast-validation:
+    name: Required SAST Validation
+    needs: analyze
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+
+    steps:
+      - name: Verify all CodeQL analysis jobs
+        env:
+          ANALYSIS_RESULT: ${{ needs.analyze.result }}
+        run: |
+          set -euo pipefail
+          test "$ANALYSIS_RESULT" = success
+
+  bandit:
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install Bandit
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/bandit-${{ runner.os }}-${{ runner.arch }}.txt"
+      - name: Bandit Scan
+        run: |
+          python -m bandit -r shadow darkelf-native main.py --exclude darkelf-native/target,darkelf-native/wheelhouse -f sarif -o results.sarif
+      - name: Display findings
+        if: always() && hashFiles('results.sarif') != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('results.sarif').read_text())
+          for run in report.get('runs', []):
+              for result in run.get('results', []):
+                  print(result.get('ruleId'), result.get('message', {}).get('text'))
+                  for location in result.get('locations', []):
+                      physical = location.get('physicalLocation', {})
+                      print(physical.get('artifactLocation', {}).get('uri'), physical.get('region', {}).get('startLine'))
+          PY
+      - name: Save Bandit report
+        if: always() && hashFiles('results.sarif') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: bandit-results
+          path: results.sarif
+      - name: Upload code scanning report
+        if: >-
+          always() && hashFiles('results.sarif') != '' &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
+        with:
+          sarif_file: results.sarif
+
+  integrity:
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Validate repository integrity
+        run: |
+          python - <<'PY'
+          import re
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          browser = tomllib.loads(
+              Path("pyproject.toml").read_text()
+          )["project"]
+
+          native = tomllib.loads(
+              Path("darkelf-native/pyproject.toml").read_text()
+          )["project"]
+
+          cargo = tomllib.loads(
+              Path("darkelf-native/Cargo.toml").read_text()
+          )["package"]
+
+          lock = tomllib.loads(
+              Path("darkelf-native/Cargo.lock").read_text()
+          )
+
+          browser_version = browser["version"]
+          native_version = native["version"]
+
+          require(
+              native_version == cargo["version"],
+              "Native package version mismatch",
+          )
+
+          require(
+              any(
+                  p["name"] == "darkelf_native"
+                  and p["version"] == native_version
+                  for p in lock["package"]
+              ),
+              "Native Cargo.lock version mismatch",
+          )
+
+          require(
+              f"darkelf-native=={native_version}"
+              in browser["dependencies"],
+              "Browser native dependency mismatch",
+          )
+
+          require(
+              Path("README.md").read_text().startswith(
+                  f"# Darkelf Shadow CE {browser_version}"
+              ),
+              "Browser README version mismatch",
+          )
+
+          for filename in (
+              "darkelf-native/README.md",
+              "darkelf-native/RELEASE_NOTES.md",
+          ):
+              require(
+                  Path(filename).read_text().startswith(
+                      f"# Darkelf Native {native_version}"
+                  ),
+                  f"Native documentation mismatch: {filename}",
+              )
+
+          require(
+              f'Version {browser_version}'
+              in Path("shadow/settings_pages.py").read_text(),
+              "Settings version mismatch",
+          )
+
+          required = [
+              "darkelf-native/cpp/qt_toolbar_bridge.cpp",
+              "darkelf-native/cpp/qt_window_bridge.cpp",
+              "darkelf-native/cpp/qt_appmenu_bridge.mm",
+              "darkelf-native/cpp/qt_about_bridge.cpp",
+              "shadow/app_menu.py",
+              "native-build/smoke-about.py",
+              "darkelf-native/src/qt_shim.rs",
+              "darkelf-native/src/browser_backend.rs",
+              "darkelf-native/src/homepage.html",
+              "shadow/native_qt.py",
+              "native-build/build-native.sh",
+              "shadow/filter_runtime.py",
+          ]
+
+          for filename in required:
+              require(
+                  Path(filename).is_file(),
+                  f"Missing source: {filename}",
+              )
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z"]
+          ).decode().split("\0")
+
+          unwanted = [
+              filename for filename in tracked
+              if re.search(
+                  r"\.bak(?:\.|$)|\.pyc$|\.dylib$|"
+                  r"\.DS_Store$|\.zip$",
+                  filename,
+                  re.IGNORECASE,
+              )
+          ]
+
+          require(
+              not unwanted,
+              f"Unwanted tracked artifacts: {unwanted}",
+          )
+
+          print("Browser:", browser_version)
+          print("Native:", native_version)
+          print("Repository integrity checks passed.")
+          PY
+
+  fuzz:
+    needs: change-scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.change-scope.result != 'success' || needs.change-scope.outputs.fuzz_changed != 'false') }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Build Rust fuzzers
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1
+        with:
+          language: rust
+          sanitizer: address
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Rust fuzzers
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: 120
+          mode: code-change
+          sanitizer: address
+          output-sarif: false
+
+  required-validation:
+    name: Darkelf Required Validation
+    needs: [change-scope, automated-code-review, ci-tests, native-build, record-validation, native-security, record-security-validation, sast-validation, bandit, integrity, fuzz]
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require all applicable validation
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REVIEW: ${{ needs.automated-code-review.result }}
+          TESTS: ${{ needs.ci-tests.result }}
+          NATIVE: ${{ needs.native-build.result }}
+          NATIVE_RECORD: ${{ needs.record-validation.result }}
+          SECURITY: ${{ needs.native-security.result }}
+          SECURITY_RECORD: ${{ needs.record-security-validation.result }}
+          SCOPE: ${{ needs.change-scope.result }}
+          DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
+          SECURITY_REUSE: ${{ needs.change-scope.outputs.security_reuse_run }}
+          SAST: ${{ needs.sast-validation.result }}
+          BANDIT: ${{ needs.bandit.result }}
+          INTEGRITY: ${{ needs.integrity.result }}
+          FUZZ: ${{ needs.fuzz.result }}
+          FUZZ_CHANGED: ${{ needs.change-scope.outputs.fuzz_changed }}
+        run: |
+          set -euo pipefail
+          test "$REVIEW" = success
+          test "$TESTS" = success
+          test "$SAST" = success
+          test "$BANDIT" = success
+          test "$INTEGRITY" = success
+          if [[ "$EVENT" == push || "$EVENT" == pull_request ]]; then
+            test "$SCOPE" = success
+            if [[ "$NATIVE" == success ]]; then
+              test "$NATIVE_RECORD" = success
+            fi
+          fi
+          case "$SECURITY" in
+            success)
+              if [[ "$SCOPE" == success ]]; then
+                test "$SECURITY_RECORD" = success
+              fi
+              ;;
+            skipped)
+              test "$SCOPE" = success
+              if [[ "$DOCS_ONLY" != true ]]; then
+                [[ "$SECURITY_REUSE" =~ ^[0-9]+$ ]]
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$EVENT" == pull_request ]]; then
+            if [[ "$FUZZ" != success ]]; then
+              test "$FUZZ" = skipped
+              test "$SCOPE" = success
+              test "$FUZZ_CHANGED" = false
+            fi
+          else
+            test "$FUZZ" = skipped
+          fi
+          echo "All applicable Darkelf validation checks passed." >> "$GITHUB_STEP_SUMMARY"

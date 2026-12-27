@@ -19,7 +19,8 @@ name: 'Scorecard supply-chain security'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+  queue: max
 
 permissions: {}
 # Blocks all cache access. Added to GitHub Actions in September 2026, so
