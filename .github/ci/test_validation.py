@@ -2,7 +2,10 @@
 
 import copy
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+import yaml
 
 import validation as v
 
@@ -201,6 +204,30 @@ class ValidationTests(unittest.TestCase):
             ):
                 v.main()
             self.assertEqual(output.read_text(), f"tree={TREE}\nreuse_run=\n")
+
+
+class WorkflowConcurrencyTests(unittest.TestCase):
+    def test_hosted_macos_jobs_share_serial_queue(self):
+        root = Path(__file__).resolve().parents[2]
+        unified = yaml.safe_load(
+            (root / ".github/workflows/python-app.yml").read_text()
+        )
+        preview = yaml.safe_load(
+            (root / ".github/workflows/cross-platform-preview.yml").read_text()
+        )
+
+        shared_group = "darkelf-hosted-macos-arm64"
+        configs = (
+            unified["jobs"]["native-build"]["concurrency"],
+            unified["jobs"]["native-security"]["concurrency"],
+            preview["jobs"]["preview"]["concurrency"],
+        )
+
+        for config in configs:
+            with self.subTest(config=config):
+                self.assertIn(shared_group, config["group"])
+                self.assertIs(config["cancel-in-progress"], False)
+                self.assertEqual(config["queue"], "max")
 
 
 if __name__ == "__main__":
