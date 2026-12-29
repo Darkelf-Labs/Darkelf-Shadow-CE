@@ -14,8 +14,8 @@ name: 'Scorecard supply-chain security'
   # https://github.com/ossf/scorecard/blob/main/docs/checks.md#maintained
   schedule:
     - cron: '15 14 * * 0'
-  push:
-    branches: ['main']
+  # Routine commits are covered by Unified CI; publish Scorecard weekly
+  # and when branch protection changes, without competing with each push.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
