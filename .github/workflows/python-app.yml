@@ -250,7 +250,11 @@ jobs:
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && (github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.build_only && inputs.recover_run_id == '' && !inputs.publish_qt)) }}
     name: Native Rust wheel tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    # Workflow-level concurrency manages queued runs.
+    concurrency:
+      group: ${{ matrix.platform == 'macos-arm64' && 'darkelf-hosted-macos-arm64' || format('native-build-{0}-{1}', github.run_id, matrix.runner) }}
+      cancel-in-progress: false
+      queue: max
+
 
     strategy:
       fail-fast: false
@@ -814,6 +818,10 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.security_reuse_run == '')) }}
     name: Clang, ASan and UBSan (ARM64)
     runs-on: macos-15
+    concurrency:
+      group: darkelf-hosted-macos-arm64
+      cancel-in-progress: false
+      queue: max
     # Independent sanitizer validation runner.
     timeout-minutes: 45
 
