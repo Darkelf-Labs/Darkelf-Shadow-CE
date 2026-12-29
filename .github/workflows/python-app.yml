@@ -1178,10 +1178,15 @@ jobs:
           overwrite: true
 
   analyze:
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    needs: change-scope
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 100
+    concurrency:
+      group: darkelf-sast-api
+      cancel-in-progress: false
+      queue: max
 
     permissions:
       actions: read
@@ -1190,6 +1195,7 @@ jobs:
 
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         language:
           - actions
@@ -1199,6 +1205,32 @@ jobs:
           - rust
 
     steps:
+      - name: Wait for GitHub API quota if needed
+        timeout-minutes: 65
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 3720))
+          while true; do
+            quota="$(gh api rate_limit --jq '.resources.core | [.remaining, .reset] | @tsv')"
+            read -r remaining reset <<< "$quota"
+            [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]
+            echo "GitHub API requests remaining: $remaining"
+            if (( remaining >= 150 )); then
+              break
+            fi
+            delay=$((reset - $(date +%s) + 10))
+            if (( delay < 10 )); then delay=10; fi
+            (( SECONDS + delay < deadline )) || {
+              echo "::error::GitHub API quota did not recover within the allowed wait."
+              exit 1
+            }
+            echo "Waiting ${delay}s for GitHub API quota reset."
+            sleep "$delay"
+          done
+
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1217,7 +1249,7 @@ jobs:
 
   sast-validation:
     name: Required SAST Validation
-    needs: analyze
+    needs: [change-scope, analyze]
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
     runs-on: ubuntu-24.04
     permissions: {}
@@ -1226,19 +1258,60 @@ jobs:
       - name: Verify all CodeQL analysis jobs
         env:
           ANALYSIS_RESULT: ${{ needs.analyze.result }}
+          SCOPE_RESULT: ${{ needs.change-scope.result }}
+          DOCS_ONLY: ${{ needs.change-scope.outputs.docs_only }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          test "$ANALYSIS_RESULT" = success
+          if [[ "$ANALYSIS_RESULT" == skipped && "$SCOPE_RESULT" == success && "$DOCS_ONLY" == true && ( "$EVENT" == push || "$EVENT" == pull_request ) ]]; then
+            echo "CodeQL not applicable: documentation-only changes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            test "$ANALYSIS_RESULT" = success
+          fi
 
   bandit:
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) }}
+    needs: change-scope
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) && (needs.change-scope.result != 'success' || needs.change-scope.outputs.docs_only != 'true') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    concurrency:
+      group: darkelf-sast-api
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       security-events: write
       actions: read
     steps:
+      - name: Wait for GitHub API quota if needed
+        timeout-minutes: 65
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 3720))
+          while true; do
+            quota="$(gh api rate_limit --jq '.resources.core | [.remaining, .reset] | @tsv')"
+            read -r remaining reset <<< "$quota"
+            [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]
+            echo "GitHub API requests remaining: $remaining"
+            if (( remaining >= 150 )); then
+              break
+            fi
+            delay=$((reset - $(date +%s) + 10))
+            if (( delay < 10 )); then delay=10; fi
+            (( SECONDS + delay < deadline )) || {
+              echo "::error::GitHub API quota did not recover within the allowed wait."
+              exit 1
+            }
+            echo "Waiting ${delay}s for GitHub API quota reset."
+            sleep "$delay"
+          done
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.14'
@@ -1465,7 +1538,11 @@ jobs:
           test "$REVIEW" = success
           test "$TESTS" = success
           test "$SAST" = success
-          test "$BANDIT" = success
+          if [[ "$BANDIT" == skipped && "$SCOPE" == success && "$DOCS_ONLY" == true && ( "$EVENT" == push || "$EVENT" == pull_request ) ]]; then
+            echo "Bandit not applicable: documentation-only changes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            test "$BANDIT" = success
+          fi
           test "$INTEGRITY" = success
           if [[ "$EVENT" == push || "$EVENT" == pull_request ]]; then
             test "$SCOPE" = success
