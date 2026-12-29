@@ -95,10 +95,6 @@ jobs:
             qtarch: linux_gcc_arm64
             host: linux_arm64
     runs-on: ${{ matrix.runner }}
-    concurrency:
-      group: ${{ matrix.host == 'mac' && 'darkelf-hosted-macos-arm64' || format('cross-preview-{0}-{1}', github.run_id, matrix.runner) }}
-      cancel-in-progress: false
-      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
