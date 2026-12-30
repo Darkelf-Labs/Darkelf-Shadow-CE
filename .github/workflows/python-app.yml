@@ -36,6 +36,113 @@ env:
   PYTHON_VERSION: "3.14"
 
 jobs:
+  private-macos-main:
+    name: Private macOS ARM64 validation (main)
+    needs: change-scope
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && (needs.change-scope.outputs.reuse_run == '' || needs.change-scope.outputs.security_reuse_run == ''))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: {}
+    environment: darkelf-private-macos-ci
+    steps:
+      - name: Dispatch and verify exact-main private validation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DARKELF_PRIVATE_ACTIONS_TOKEN }}
+          PROJECT: shadow
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$GH_TOKEN" || { echo "Private Actions token is missing."; exit 1; }
+          infra=Darkelf-Labs/Darkelf-Build-Infrastructure
+          case "$PROJECT:$GITHUB_REPOSITORY" in
+            bittorrent:Darkelf-Labs/Darkelf-BitTorrent|shadow:Darkelf-Labs/Darkelf-Shadow-CE) ;;
+            *) exit 1 ;;
+          esac
+          api() { timeout 60 gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"; }
+          test "$(api "repos/$infra" --jq .private)" = true
+          workflow_id="$(api "repos/$infra/actions/workflows/trusted-macos.yml" --jq .id)"
+          [[ "$workflow_id" =~ ^[0-9]+$ ]]
+          run="$(api --method POST "repos/$infra/actions/workflows/$workflow_id/dispatches" \
+            -f ref=main -f "inputs[project]=$PROJECT" -f "inputs[source_sha]=$GITHUB_SHA" \
+            -F return_run_details=true --jq .workflow_run_id)"
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "Private run: $run (source $GITHUB_SHA)"
+          echo "Private validation run: $run; source: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          deadline=$((SECONDS + 10200))
+          while true; do
+            result="$(api "repos/$infra/actions/runs/$run")"
+            jq -e --argjson id "$workflow_id" --arg repo "$infra" \
+              '.workflow_id == $id and .event == "workflow_dispatch" and .head_branch == "main" and .repository.full_name == $repo and .head_repository.full_name == $repo' \
+              <<< "$result" >/dev/null
+            state="$(jq -r .status <<< "$result")"
+            if [[ "$state" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$result")" = success || {
+                echo "Private run failed: $(jq -r .conclusion <<< "$result")"; exit 1;
+              }
+              break
+            fi
+            (( SECONDS < deadline )) || { echo "Private validation timed out."; exit 1; }
+            sleep 20
+          done
+          api "repos/$infra/actions/runs/$run/jobs?filter=latest&per_page=100" \
+            | jq -e 'any(.jobs[]; .name == "Trusted macOS ARM64 validation" and .status == "completed" and .conclusion == "success" and (.labels | index("darkelf-macos") != null))' >/dev/null
+          artifact="$PROJECT-macos-arm64-$GITHUB_SHA"
+          api "repos/$infra/actions/runs/$run/artifacts?per_page=100" \
+            | jq -e --arg name "$artifact" '[.artifacts[] | select(.name == $name and .expired == false)] | length == 1' >/dev/null
+          dest="$(mktemp -d "$RUNNER_TEMP/private-macos.XXXXXXXX")"
+          trap 'rm -rf -- "$dest"' EXIT
+          timeout 300 gh run download "$run" --repo "$infra" --name "$artifact" --dir "$dest"
+          # Treat all private artifacts as inert evidence; never run or publish them.
+          python3 - "$dest" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$PROJECT" <<'PYTHON'
+          import hashlib
+          import re
+          import sys
+          from pathlib import Path
+
+          root, repo, sha, project = sys.argv[1:]
+          root = Path(root)
+          files = {p.name: p for p in root.iterdir()}
+          for p in files.values():
+              if not p.is_file() or p.is_symlink():
+                  raise SystemExit("Unexpected validation artifact type")
+          expected = {
+              "commit.txt": sha,
+              "repository.txt": repo,
+              "VALIDATION.txt": f"PASS: reviewed {repo}@{sha}; private validation only; no publication",
+          }
+          for name, value in expected.items():
+              if files[name].read_text().strip() != value:
+                  raise SystemExit("Private validation identity mismatch")
+          seen = set()
+          for line in files["SHA256SUMS"].read_text().splitlines():
+              match = re.fullmatch(r"([a-f0-9]{64}) [ *]([^/\\]+)", line)
+              if not match:
+                  raise SystemExit("Malformed validation checksum")
+              digest, name = match.groups()
+              if name in seen or name == "SHA256SUMS" or name not in files:
+                  raise SystemExit("Unexpected checksum entry")
+              with files[name].open("rb") as stream:
+                  actual = hashlib.file_digest(stream, "sha256").hexdigest()
+              if actual != digest:
+                  raise SystemExit("Private artifact checksum mismatch")
+              seen.add(name)
+          if seen != set(files) - {"SHA256SUMS"}:
+              raise SystemExit("Incomplete validation checksums")
+          if project == "bittorrent":
+              if not any(n.endswith(".dmg") for n in seen):
+                  raise SystemExit("Missing validated preview DMG")
+          else:
+              if sum(n.endswith(".whl") and "arm64" in n for n in seen) != 1:
+                  raise SystemExit("Missing validated ARM64 wheel")
+              if "native-security-reports.tar.gz" not in seen:
+                  raise SystemExit("Missing sanitizer reports")
+          print("Exact source identity and private artifact checksums verified.")
+          PYTHON
+          echo "Passed private macOS ARM64 validation for the exact public commit." >> "$GITHUB_STEP_SUMMARY"
+
   change-scope:
     name: Detect changes and reusable validation
     if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -246,14 +353,15 @@ jobs:
           test -f darkelf-native/cpp/qt_ui_bridge.cpp
 
   native-build:
-    needs: change-scope
+    needs: [change-scope, private-macos-main]
     if: ${{ !cancelled() && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.reuse_run == '')) && (github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.build_only && inputs.recover_run_id == '' && !inputs.publish_qt)) }}
     name: Native Rust wheel tests (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.event_name == 'push' && matrix.platform == 'macos-arm64' && 'ubuntu-24.04' || matrix.runner }}
     concurrency:
-      group: ${{ matrix.platform == 'macos-arm64' && 'darkelf-hosted-macos-arm64' || format('native-build-{0}-{1}', github.run_id, matrix.runner) }}
+      group: ${{ github.event_name != 'push' && matrix.platform == 'macos-arm64' && 'darkelf-hosted-macos-arm64' || format('native-build-{0}-{1}', github.run_id, matrix.runner) }}
       cancel-in-progress: false
       queue: max
+
 
     strategy:
       fail-fast: false
@@ -285,14 +393,23 @@ jobs:
             manylinux: "2_28"
 
     steps:
+      - name: Require verified private macOS validation for this commit
+        if: ${{ github.event_name == 'push' && matrix.platform == 'macos-arm64' }}
+        env:
+          PRIVATE_RESULT: ${{ needs.private-macos-main.result }}
+        run: test "$PRIVATE_RESULT" = success
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: ${{ matrix.architecture }}
 
       - name: Set up Rust
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         shell: bash
         run: |
           rustup update stable
@@ -301,11 +418,13 @@ jobs:
           rustup target add "${{ matrix.target }}"
 
       - name: Install native build tools
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         run: |
           python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
           python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/native-build-${{ runner.os }}-${{ runner.arch }}.txt"
 
       - name: Validate Rust source
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         working-directory: darkelf-native
         shell: bash
         run: |
@@ -315,7 +434,7 @@ jobs:
           cargo test --locked
 
       - name: Audit Rust dependencies
-        if: matrix.platform == 'macos-arm64'
+        if: ${{ (!(github.event_name == 'push' && matrix.platform == 'macos-arm64')) && (matrix.platform == 'macos-arm64') }}
         working-directory: darkelf-native
         shell: bash
         run: |
@@ -323,7 +442,7 @@ jobs:
           cargo audit
 
       - name: Build macOS or Windows wheel
-        if: runner.os != 'Linux'
+        if: ${{ (!(github.event_name == 'push' && matrix.platform == 'macos-arm64')) && (runner.os != 'Linux') }}
         working-directory: darkelf-native
         shell: bash
         run: |
@@ -338,7 +457,7 @@ jobs:
             --out wheelhouse
 
       - name: Build portable Linux wheel
-        if: runner.os == 'Linux'
+        if: ${{ (!(github.event_name == 'push' && matrix.platform == 'macos-arm64')) && (runner.os == 'Linux') }}
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1
         with:
           target: ${{ matrix.target }}
@@ -352,6 +471,7 @@ jobs:
             --out wheelhouse
 
       - name: Validate and install native wheel
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         shell: bash
         run: |
           python -m twine check darkelf-native/wheelhouse/*.whl
@@ -359,6 +479,7 @@ jobs:
             darkelf-native/wheelhouse/*.whl
 
       - name: Test installed native wheel
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         shell: bash
         env:
           EXPECTED_PLATFORM: ${{ matrix.platform }}
@@ -404,6 +525,7 @@ jobs:
           done
 
       - name: Upload validated native wheel
+        if: ${{ !(github.event_name == 'push' && matrix.platform == 'macos-arm64') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darkelf-native-${{ matrix.platform }}-cp314
@@ -813,26 +935,35 @@ jobs:
           skip-existing: true
 
   native-security:
-    needs: change-scope
+    needs: [change-scope, private-macos-main]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.build_only)) && (needs.change-scope.result != 'success' || (needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.security_reuse_run == '')) }}
     name: Clang, ASan and UBSan (ARM64)
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'push' && 'ubuntu-24.04' || 'macos-15' }}
     concurrency:
-      group: darkelf-hosted-macos-arm64
+      group: ${{ github.event_name == 'push' && format('private-security-proxy-{0}', github.run_id) || 'darkelf-hosted-macos-arm64' }}
       cancel-in-progress: false
       queue: max
     # Independent sanitizer validation runner.
     timeout-minutes: 45
 
     steps:
+      - name: Require verified private macOS validation for this commit
+        if: ${{ github.event_name == 'push' }}
+        env:
+          PRIVATE_RESULT: ${{ needs.private-macos-main.result }}
+        run: test "$PRIVATE_RESULT" = success
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        if: ${{ !(github.event_name == 'push') }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: ${{ !(github.event_name == 'push') }}
         with:
           python-version: "3.14"
           architecture: arm64
 
       - name: Verify build environment
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           test "$(uname -m)" = arm64
           python --version
@@ -840,11 +971,13 @@ jobs:
           xcodebuild -version
 
       - name: Install Python and Qt dependencies
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           python -m pip install --upgrade --require-hashes --only-binary=:all: -r "ci/requirements/pip-${{ runner.os }}-${{ runner.arch }}.txt"
           python -m pip install --require-hashes --only-binary=:all: -r "ci/requirements/native-security-${{ runner.os }}-${{ runner.arch }}.txt"
 
       - name: Build and install candidate native wheel
+        if: ${{ !(github.event_name == 'push') }}
         shell: bash
         working-directory: darkelf-native
         run: |
@@ -863,6 +996,7 @@ jobs:
           python -c 'from pathlib import Path; import os, subprocess, sys; wheels=list((Path(os.environ["RUNNER_TEMP"])/"native-test-wheels").glob("*.whl")); assert len(wheels)==1; subprocess.check_call([sys.executable,"-m","pip","install","--no-deps",str(wheels[0])])'
 
       - name: Install matching Qt SDK
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           python -m aqt install-qt \
             mac desktop 6.12.1 clang_64 \
@@ -876,6 +1010,7 @@ jobs:
           echo "QT_SDK=$QTSDK" >> "$GITHUB_ENV"
 
       - name: Clang static security analysis
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           set -o pipefail
 
@@ -906,6 +1041,7 @@ jobs:
           echo "Clang static analysis passed"
 
       - name: Build ASan and UBSan native bridge
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           mkdir -p shadow/_native
 
@@ -936,6 +1072,7 @@ jobs:
             shadow/_native/libdarkelf_qt_bridge.dylib
 
       - name: Build sanitizer-enabled Python launcher
+        if: ${{ !(github.event_name == 'push') }}
         run: |
           mkdir -p "$RUNNER_TEMP/native-security"
 
@@ -967,6 +1104,7 @@ jobs:
             --version
 
       - name: Run instrumented native smoke tests
+        if: ${{ !(github.event_name == 'push') }}
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
@@ -1006,7 +1144,7 @@ jobs:
           echo "All sanitizer smoke tests passed"
 
       - name: Upload security reports
-        if: always()
+        if: ${{ (!(github.event_name == 'push')) && (always()) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: native-security-reports
